@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Семейный бюджет</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#2f6f5e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Бюджет">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Сюда app.js рисует текущий экран -->
+  <main id="view"></main>
+
+  <!-- Кнопка «+» для быстрого добавления -->
+  <button id="add-btn" class="fab" aria-label="Добавить запись">+</button>
+
+  <!-- Нижняя панель вкладок -->
+  <nav id="tabs">
+    <button data-tab="home" class="active">Главная</button>
+    <button data-tab="budget">Бюджет</button>
+    <button data-tab="savings">Копилка</button>
+    <button data-tab="summary">Итоги</button>
+    <button data-tab="settings">Настройки</button>
+  </nav>
+
+  <!-- Окно добавления записи -->
+  <dialog id="add-dialog">
+    <form id="add-form" method="dialog">
+      <h2>Новая запись</h2>
+      <div class="seg" id="type-seg">
+        <label><input type="radio" name="type" value="expense" checked><span>Трата</span></label>
+        <label><input type="radio" name="type" value="income"><span>Доход</span></label>
+        <label><input type="radio" name="type" value="saving"><span>Накопление</span></label>
+      </div>
+      <label class="field">Сумма
+        <input id="amount" inputmode="decimal" autocomplete="off" placeholder="0,00">
+        <small id="amount-error" class="error" hidden>Введите сумму больше нуля</small>
+      </label>
+      <label class="field">Категория
+        <select id="category"></select>
+      </label>
+      <label class="field">Кто
+        <select id="who"></select>
+      </label>
+      <label class="field">Дата
+        <input id="date" type="date">
+      </label>
+      <div class="row">
+        <button type="button" id="cancel-btn" class="secondary">Отмена</button>
+        <button type="submit" id="save-btn">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

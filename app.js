@@ -1,0 +1,219 @@
+// app.js — экраны и кнопки. Расчёты берём из logic.js, данные — из хранилища (store).
+import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress } from './logic.js';
+import { createLocalStore } from './store.js';
+
+const TYPE_NAMES = { expense: 'Трата', income: 'Доход', saving: 'Накопление' };
+const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+
+// Защита от «грязного» текста: превращаем <, > и & в безопасные символы.
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export async function start(store) {
+  const view = document.getElementById('view');
+  const state = { tab: 'home', month: monthKey(new Date()), entries: [], settings: null };
+
+  // ---------- Вспомогательное ----------
+  // 125050 -> "1 250,50 MDL"
+  const money = (cents) => {
+    const n = cents / 100;
+    const text = n.toLocaleString('ru-RU', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    return `${text} ${state.settings.currency || ''}`.trim();
+  };
+  // Перевод «копеек» в текст для поля ввода: 125050 -> "1250,5"
+  const toInput = (cents) => (cents ? String(cents / 100).replace('.', ',') : '');
+  const todayStr = () => {
+    const d = new Date();
+    return `${monthKey(d)}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const shiftMonth = (key, delta) => {
+    const [y, m] = key.split('-').map(Number);
+    return monthKey(new Date(y, m - 1 + delta, 1));
+  };
+  const monthTitle = () => {
+    const [y, m] = state.month.split('-').map(Number);
+    return `${MONTHS[m - 1]} ${y}`;
+  };
+  const header = (title) => `
+    <h1>${title}</h1>
+    <div class="row" style="margin:0 0 12px">
+      <button class="secondary" data-month="-1" aria-label="Прошлый месяц">‹</button>
+      <div class="muted" style="flex:3;text-align:center;align-self:center">${monthTitle()}</div>
+      <button class="secondary" data-month="1" aria-label="Следующий месяц">›</button>
+    </div>`;
+
+  async function reload() {
+    state.entries = await store.listEntries();
+    state.settings = await store.getSettings();
+    render();
+  }
+
+  // ---------- Экраны ----------
+  function homeScreen() {
+    const t = monthTotals(state.entries, state.month);
+    const sp = savingsProgress(state.entries, state.month, state.settings.goal);
+    const list = state.entries.filter((e) => e.date.startsWith(state.month)).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 10);
+    const rows = list.length
+      ? list.map((e) => `
+        <div class="entry">
+          <div><div>${esc(e.category)} <span class="muted">· ${esc(e.who)}</span></div><div class="muted">${esc(TYPE_NAMES[e.type])}, ${esc(e.date)}</div></div>
+          <div class="sum ${esc(e.type)}">${e.type === 'income' ? '+' : e.type === 'saving' ? '→' : '−'}${money(e.amount)}</div>
+          <button data-del="${esc(e.id)}" aria-label="Удалить запись">✕</button>
+        </div>`).join('')
+      : `<div class="empty muted">В этом месяце записей ещё нет.<br><br><button data-open-add>Добавить трату</button></div>`;
+    return `${header('Главная')}
+      <div class="card"><div class="muted">Осталось на месяц</div>
+        <div class="big ${t.left < 0 ? 'negative' : ''}">${money(t.left)}</div>
+        <div class="muted">Доходы ${money(t.income)} · Траты ${money(t.expense)}</div></div>
+      <div class="card"><div class="muted">Накопления в этом месяце</div>
+        <div class="bar"><i style="width:${Math.round(sp.ratio * 100)}%"></i></div>
+        <div>${money(sp.saved)} ${sp.target ? 'из ' + money(sp.target) : '<span class="muted">(цель не задана — вкладка «Копилка»)</span>'}</div></div>
+      <h2>Последние записи</h2><div class="card">${rows}</div>`;
+  }
+
+  function budgetScreen() {
+    const status = categoryStatus(state.entries, state.month, state.settings.limits);
+    const names = state.settings.categories;
+    const rows = names.map((name) => {
+      const s = status.find((x) => x.category === name) || { spent: 0, limit: 0, ratio: 0, state: 'ok' };
+      return `<div class="card">
+        <div style="display:flex;justify-content:space-between"><b>${esc(name)}</b><span>${money(s.spent)}</span></div>
+        <div class="bar"><i class="${s.state}" style="width:${Math.min(100, Math.round(s.ratio * 100))}%"></i></div>
+        <label class="field">Лимит на месяц
+          <input data-limit="${esc(name)}" inputmode="decimal" value="${toInput(s.limit)}" placeholder="без лимита"></label>
+        ${s.state === 'over' ? '<div class="error">Лимит превышен</div>' : s.state === 'warn' ? '<div style="color:var(--warn)">Почти весь лимит</div>' : ''}
+      </div>`;
+    }).join('');
+    return `${header('Бюджет')}${rows}`;
+  }
+
+  function savingsScreen() {
+    const sp = savingsProgress(state.entries, state.month, state.settings.goal);
+    return `${header('Копилка')}
+      <div class="card">
+        <label class="field">Сколько откладываем в месяц
+          <input id="goal" inputmode="decimal" value="${toInput(state.settings.goal.monthlyAmount)}" placeholder="например 5000"></label>
+        <div class="bar"><i style="width:${Math.round(sp.ratio * 100)}%"></i></div>
+        <div>Отложено ${money(sp.saved)}${sp.target ? ' из ' + money(sp.target) : ''}</div>
+        <div class="muted">${!sp.target ? 'Задайте цель, чтобы видеть прогресс.' : sp.onTrack ? 'Цель месяца выполнена 🎉' : `Осталось отложить ${money(sp.target - sp.saved)}`}</div>
+        <div class="muted" style="margin-top:8px">Чтобы отложить деньги, нажмите «+» и выберите «Накопление».</div>
+      </div>`;
+  }
+
+  function summaryScreen() {
+    const spent = categoryStatus(state.entries, state.month, {}).filter((s) => s.spent > 0).sort((a, b) => b.spent - a.spent);
+    const t = monthTotals(state.entries, state.month);
+    const max = spent.length ? spent[0].spent : 1;
+    const rows = spent.length
+      ? spent.map((s) => `<div class="chart-row"><span>${esc(s.category)}</span><div class="bar"><i style="width:${Math.round((s.spent / max) * 100)}%"></i></div><span>${money(s.spent)}</span></div>`).join('')
+      : '<div class="empty muted">Трат за этот месяц пока нет.</div>';
+    const sp = savingsProgress(state.entries, state.month, state.settings.goal);
+    return `${header('Итоги месяца')}
+      <div class="card"><div>Доходы: <b>${money(t.income)}</b></div><div>Траты: <b>${money(t.expense)}</b></div>
+        <div>Отложено: <b>${money(sp.saved)}</b></div>
+        <div class="${t.left < 0 ? 'negative' : ''}">Осталось: <b>${money(t.left)}</b></div></div>
+      <h2>Куда ушли деньги</h2><div class="card">${rows}</div>`;
+  }
+
+  function settingsScreen() {
+    const s = state.settings;
+    const currencies = ['MDL', 'RUB', 'UAH', 'EUR', 'USD', 'RON'];
+    return `<h1>Настройки</h1>
+      <div class="card">
+        <label class="field">Валюта
+          <select id="set-currency">${!s.currency ? '<option value="">— выберите —</option>' : ''}${currencies.map((c) => `<option ${c === s.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+        <label class="field">Имя первого
+          <input id="set-who0" value="${esc(s.who[0])}"></label>
+        <label class="field">Имя второго
+          <input id="set-who1" value="${esc(s.who[1])}"></label>
+        <label class="field">Категории (через запятую)
+          <input id="set-cats" value="${esc(s.categories.join(', '))}"></label>
+        <button id="save-settings">Сохранить настройки</button>
+      </div>`;
+  }
+
+  const screens = { home: homeScreen, budget: budgetScreen, savings: savingsScreen, summary: summaryScreen, settings: settingsScreen };
+
+  function render() {
+    // Если валюта ещё не выбрана — сначала отправляем в настройки.
+    if (!state.settings.currency && state.tab !== 'settings') state.tab = 'settings';
+    view.innerHTML = screens[state.tab]();
+    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
+  }
+
+  // ---------- Действия на экране (нажатия делаем «на лету» через view) ----------
+  view.addEventListener('click', async (ev) => {
+    const el = ev.target.closest('button');
+    if (!el) return;
+    if (el.dataset.month) { state.month = shiftMonth(state.month, Number(el.dataset.month)); render(); }
+    if (el.hasAttribute('data-open-add')) openAdd();
+    if (el.dataset.del) {
+      const e = state.entries.find((x) => x.id === el.dataset.del);
+      if (e && confirm(`Удалить запись «${e.category}» на ${money(e.amount)}?`)) await store.deleteEntry(e.id);
+    }
+    if (el.id === 'save-settings') {
+      const cur = document.getElementById('set-currency').value;
+      if (!cur) { alert('Выберите валюту'); return; }
+      const cats = document.getElementById('set-cats').value.split(',').map((c) => c.trim()).filter(Boolean);
+      state.tab = 'home'; // переключаем заранее: после сохранения экран перерисуется сам
+      await store.saveSettings({
+        ...state.settings, currency: cur, categories: cats.length ? cats : state.settings.categories,
+        who: [document.getElementById('set-who0').value.trim() || 'Я', document.getElementById('set-who1').value.trim() || 'Вторая половинка'],
+      });
+    }
+  });
+  // Лимиты и цель сохраняются, когда поле «потеряло фокус» (change).
+  view.addEventListener('change', async (ev) => {
+    const el = ev.target;
+    if (el.dataset.limit) {
+      const limits = { ...state.settings.limits };
+      const v = el.value.trim() === '' ? 0 : parseAmount(el.value);
+      if (v === null) { el.value = toInput(limits[el.dataset.limit]); return; }
+      if (v === 0) delete limits[el.dataset.limit]; else limits[el.dataset.limit] = v;
+      await store.saveSettings({ ...state.settings, limits });
+    }
+    if (el.id === 'goal') {
+      const v = el.value.trim() === '' ? 0 : parseAmount(el.value);
+      if (v === null) { el.value = toInput(state.settings.goal.monthlyAmount); return; }
+      await store.saveSettings({ ...state.settings, goal: { monthlyAmount: v } });
+    }
+  });
+  document.getElementById('tabs').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button');
+    if (b) { state.tab = b.dataset.tab; render(); }
+  });
+
+  // ---------- Окно «Новая запись» ----------
+  const dlg = document.getElementById('add-dialog');
+  const amountEl = document.getElementById('amount');
+  const errEl = document.getElementById('amount-error');
+  function openAdd() {
+    if (!state.settings.currency) { state.tab = 'settings'; render(); return; }
+    const cat = document.getElementById('category');
+    cat.innerHTML = state.settings.categories.map((c) => `<option>${esc(c)}</option>`).join('');
+    document.getElementById('who').innerHTML = state.settings.who.map((w) => `<option>${esc(w)}</option>`).join('');
+    document.getElementById('date').value = todayStr();
+    amountEl.value = ''; errEl.hidden = true;
+    document.querySelector('input[name=type][value=expense]').checked = true; // каждый раз начинаем с «Трата»
+    dlg.showModal();
+    amountEl.focus();
+  }
+  document.getElementById('add-btn').addEventListener('click', openAdd);
+  document.getElementById('cancel-btn').addEventListener('click', () => dlg.close());
+  document.getElementById('add-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const amount = parseAmount(amountEl.value);
+    if (amount === null) { errEl.hidden = false; amountEl.focus(); return; }
+    await store.addEntry({
+      type: document.querySelector('input[name=type]:checked').value,
+      amount, category: document.getElementById('category').value,
+      who: document.getElementById('who').value, date: document.getElementById('date').value || todayStr(),
+    });
+    dlg.close();
+  });
+
+  store.subscribe(reload); // любое изменение данных — перерисовать экран
+  await reload();
+}
+
+// Запуск на локальном хранилище. Позже Task 5 подменит его облачным.
+if (typeof document !== 'undefined' && !globalThis.__NO_AUTOSTART__) start(createLocalStore());
