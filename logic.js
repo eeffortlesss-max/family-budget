@@ -185,3 +185,76 @@ export function menuUsage(days, recipes) {
   }
   return used;
 }
+
+// ---------- Меню по дням и список покупок ----------
+
+// Номер дня меню: 1 — это startDate. Даты текстом «ГГГГ-ММ-ДД».
+// Меньше 1 — меню ещё не началось, больше 30 — закончилось.
+export function dayNumber(startDate, today) {
+  const utc = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((utc(today) - utc(startDate)) / 86400000) + 1;
+}
+
+// Серия одинаковых ужинов, в которую входит день n: { id, from, to }.
+// Суп на 4 дня — это одна серия из 4 дней.
+export function dinnerRun(days, n) {
+  const id = days[String(n)]?.dinner;
+  if (!id) return null;
+  let from = n; let to = n;
+  while (days[String(from - 1)]?.dinner === id) from--;
+  while (days[String(to + 1)]?.dinner === id) to++;
+  return { id, from, to };
+}
+
+// Собирает список покупок из меню. Что покупать, считается само; ручные правки и отметки лежат в shopping:
+//   shopping['p-milk']  = { qty: 7 }                       — своё количество (упаковки / граммы / штуки)
+//   shopping['p-peas']  = { checked, boughtQty, boughtKop, factKop } — куплено (цена и количество «замораживаются»)
+//   shopping['x-abc']   = { name, planKop, checked, factKop, removed } — позиция вне каталога (вводится вручную)
+// Возвращает список строк. Купленное хранит цену чека и не пересчитывается при смене цен.
+export function buildShoppingList(days, recipes, products, shopping = {}) {
+  const used = menuUsage(days, recipes);
+  const ids = new Set(Object.keys(used));
+  // продукты из каталога, добавленные в список вручную или уже купленные
+  for (const [key, m] of Object.entries(shopping)) if (products[key] && (m.qty > 0 || m.checked)) ids.add(key);
+  const lines = [];
+  for (const id of ids) {
+    const p = products[id];
+    if (!p) continue; // продукта нет в каталоге
+    const m = shopping[id] || {};
+    const need = grossNeed(used[id] || 0, p.waste || 0); // сколько нужно с учётом отходов
+    const auto = p.kind === 'pack' ? packsNeeded(need, p.packSize) : need; // что посоветует программа
+    const checked = !!m.checked;
+    const qty = checked && m.boughtQty != null ? m.boughtQty : (m.qty ?? auto);
+    const nowKop = lineKop({ kind: p.kind, price: p.price, qty });
+    const planKop = checked && m.boughtKop != null ? m.boughtKop : nowKop;
+    const bought = p.kind === 'pack' ? qty * p.packSize : qty; // сколько всего принесём (г / мл / шт)
+    const left = bought - need;
+    lines.push({
+      key: id, name: p.name, aisle: p.aisle || 'другое', kind: p.kind, unit: p.unit, packSize: p.packSize || 0,
+      qty, auto, need, bought, left, state: stockState(left, bought), planKop,
+      factKop: checked ? (m.factKop ?? planKop) : null, checked, outside: false,
+      priceChanged: checked && m.boughtKop != null && nowKop !== m.boughtKop, // цену в каталоге поменяли после покупки
+      noPack: p.kind === 'pack' && !(p.packSize > 0), // не указан размер упаковки
+    });
+  }
+  // позиции вне каталога
+  for (const [key, m] of Object.entries(shopping)) {
+    if (!key.startsWith('x-') || m.removed) continue;
+    lines.push({ key, name: m.name || 'Без названия', aisle: 'вне каталога', kind: 'extra', unit: '', packSize: 0, qty: 1, auto: 1, need: 0, bought: 0, left: 0,
+      state: 'ok', planKop: m.planKop || 0, factKop: m.checked ? (m.factKop ?? m.planKop ?? 0) : null, checked: !!m.checked, outside: true, priceChanged: false, noPack: false });
+  }
+  return lines.sort((a, b) => (a.aisle === b.aisle ? a.name.localeCompare(b.name, 'ru') : a.aisle.localeCompare(b.aisle, 'ru')));
+}
+
+// Итоги списка: сколько куплено, план, факт, разница, расход в день (с позициями вне каталога и без них).
+export function shoppingTotals(lines, days = 30) {
+  const active = lines.filter((l) => l.qty > 0 || l.checked); // позиции с нулевым количеством («не покупаем») не считаем
+  const catalog = active.filter((l) => !l.outside);
+  const plan = planTotal(active);
+  const fact = factTotal(active);
+  return {
+    count: active.length, done: active.filter((l) => l.checked).length,
+    plan, fact, diff: fact - plan,
+    perDay: perDayKop(fact, days), perDayCatalog: perDayKop(factTotal(catalog), days),
+  };
+}

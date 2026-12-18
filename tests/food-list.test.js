@@ -1,0 +1,131 @@
+// Тесты списка покупок и дней меню.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dayNumber, dinnerRun, buildShoppingList, shoppingTotals } from '../logic.js';
+import { starterSet } from '../food-data.js';
+
+const set = () => starterSet();
+const list = (shopping = set().shopping, s = set()) => buildShoppingList(s.days, s.recipes, s.products, shopping);
+const line = (lines, key) => lines.find((l) => l.key === key);
+
+test('dayNumber: первый день, середина, 30-й, 31-й и до начала', () => {
+  assert.equal(dayNumber('2026-12-18', '2026-12-18'), 1);
+  assert.equal(dayNumber('2026-12-18', '2026-12-31'), 14);
+  assert.equal(dayNumber('2026-12-18', '2027-01-16'), 30);
+  assert.equal(dayNumber('2026-12-18', '2027-01-17'), 31);
+  assert.equal(dayNumber('2026-12-18', '2026-12-17'), 0);
+  assert.equal(dayNumber('2026-03-01', '2026-03-29'), 29); // без путаницы из-за перевода часов
+});
+
+test('dinnerRun: серия ужинов вокруг дня', () => {
+  const { days } = set();
+  assert.deepEqual(dinnerRun(days, 3), { id: 'd-peasoup', from: 1, to: 4 });
+  assert.deepEqual(dinnerRun(days, 9), { id: 'd-plov', from: 9, to: 11 });
+  assert.equal(dinnerRun({}, 1), null);
+});
+
+test('список покупок из стартового набора = 1198,37 р (119837 коп), 20 позиций', () => {
+  const lines = list();
+  assert.equal(lines.length, 20);
+  const t = shoppingTotals(lines);
+  assert.equal(t.plan, 119837);
+  assert.equal(t.fact, 119837);
+  assert.equal(t.diff, 0);
+  assert.equal(t.count, 20);
+  assert.equal(t.done, 0);
+  assert.equal(t.perDay, 3995); // около 39,95 р в день
+});
+
+test('количества: ручные правки пользователя и расчёт программы', () => {
+  const lines = list();
+  assert.equal(line(lines, 'p-milk').qty, 7); // ручное
+  assert.equal(line(lines, 'p-milk').auto, 6); // программа посоветовала бы 6
+  assert.equal(line(lines, 'p-egg').qty, 50);
+  assert.equal(line(lines, 'p-chicken').qty, 3000);
+  assert.equal(line(lines, 'p-venger').qty, 2); // 500 г нужно, пачка 328 г
+  assert.equal(line(lines, 'p-potato').qty, 1);
+  assert.equal(line(lines, 'p-potato').need, 16706); // с отходами 15%
+});
+
+test('остатки в списке сходятся с планом', () => {
+  const lines = list();
+  assert.equal(line(lines, 'p-milk').left, 1400);
+  assert.equal(line(lines, 'p-potato').left, 3294);
+  assert.equal(line(lines, 'p-barley').left, 600);
+  assert.equal(line(lines, 'p-egg').left, 2);
+  assert.equal(line(lines, 'p-egg').state, 'tight');
+  assert.equal(line(lines, 'p-sausage').state, 'tight'); // нулевой остаток
+  assert.equal(line(lines, 'p-nevskaya').left, 7);
+  assert.ok(lines.every((l) => l.state !== 'short'), 'ничего не должно «не хватать»');
+});
+
+test('если купить меньше нужного, строка помечается «не хватает»', () => {
+  const lines = list({ 'p-milk': { qty: 5 } });
+  assert.equal(line(lines, 'p-milk').state, 'short');
+  assert.equal(line(lines, 'p-milk').left, 5 * 900 - 4900);
+});
+
+test('купленное «замораживается»: смена цены каталога его не пересчитывает', () => {
+  const s = set();
+  const shopping = { ...s.shopping, 'p-peas': { checked: true, boughtQty: 1, boughtKop: 1540, factKop: 1600 } };
+  s.products['p-peas'].price = 2000; // цена выросла после покупки
+  s.products['p-rice'].price = 3000; // и у непокупленного
+  const lines = buildShoppingList(s.days, s.recipes, s.products, shopping);
+  const peas = line(lines, 'p-peas');
+  assert.equal(peas.planKop, 1540); // план остался прежним
+  assert.equal(peas.factKop, 1600); // по чеку
+  assert.equal(peas.priceChanged, true); // покажем «Изменилось после покупки»
+  assert.equal(line(lines, 'p-rice').planKop, 3000); // непокупленное пересчиталось
+  const t = shoppingTotals(lines);
+  assert.equal(t.done, 1);
+  assert.equal(t.fact - t.plan, 60); // разница только из-за чека гороха (+0,60 р)
+});
+
+test('покупка по чеку дороже плана даёт разницу «факт − план»', () => {
+  const s = set();
+  // план 119837, факт 121000 → +1163 (как пример 13 из плана)
+  const shopping = { ...s.shopping, 'p-sausage': { checked: true, boughtQty: 500, boughtKop: 5700, factKop: 5700 + 1163 } };
+  const t = shoppingTotals(buildShoppingList(s.days, s.recipes, s.products, shopping));
+  assert.equal(t.plan, 119837);
+  assert.equal(t.fact, 121000);
+  assert.equal(t.diff, 1163);
+});
+
+test('позиция вне каталога: в итоге и в расходе в день «с ней» и «без неё»', () => {
+  const s = set();
+  const shopping = { ...s.shopping, 'x-1': { name: 'Подсолнечное масло', planKop: 10000 } };
+  const lines = buildShoppingList(s.days, s.recipes, s.products, shopping);
+  const x = line(lines, 'x-1');
+  assert.equal(x.outside, true);
+  assert.equal(x.planKop, 10000);
+  const t = shoppingTotals(lines);
+  assert.equal(t.plan, 129837);
+  assert.equal(t.perDay, 4328); // 129837 / 30
+  assert.equal(t.perDayCatalog, 3995); // только каталог
+  // удалённая (removed) в списке не появляется
+  shopping['x-1'].removed = true;
+  assert.equal(buildShoppingList(s.days, s.recipes, s.products, shopping).length, 20);
+});
+
+test('продукт из каталога, добавленный вручную, попадает в список; qty 0 не считается', () => {
+  const s = set();
+  const shopping = { ...s.shopping, 'p-buckwheat': { qty: 2 }, 'p-peas': { qty: 0 } };
+  const lines = buildShoppingList(s.days, s.recipes, s.products, shopping);
+  assert.equal(line(lines, 'p-buckwheat').planKop, 4200); // 2 × 21 р
+  const peas = line(lines, 'p-peas');
+  assert.equal(peas.qty, 0);
+  assert.equal(peas.planKop, 0);
+  assert.equal(peas.state, 'short'); // меню горох требует, а мы не покупаем
+  const t = shoppingTotals(lines);
+  assert.equal(t.count, 20); // +гречка −горох (горох с нулём не считается)
+  assert.equal(t.plan, 119837 + 4200 - 1540);
+});
+
+test('кефир без размера упаковки: помечен, ломаться не должен', () => {
+  const s = set();
+  const lines = buildShoppingList(s.days, s.recipes, s.products, { 'p-kefir25': { qty: 1 } });
+  const k = line(lines, 'p-kefir25');
+  assert.equal(k.noPack, true);
+  assert.equal(k.planKop, 940);
+  assert.ok(Number.isFinite(k.left));
+});

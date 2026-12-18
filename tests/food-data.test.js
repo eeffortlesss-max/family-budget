@@ -134,7 +134,7 @@ test('menuUsage: пустое меню и день без блюда', () => {
 // ---------- starterPatch: ничего не затирается ----------
 test('starterPatch: на пустом хранилище добавляет всё и ставит дату', () => {
   const p = starterPatch({ products: {}, recipes: {}, menu: {} }, '2026-12-18');
-  assert.deepEqual(p.added, { products: 30, recipes: 20, days: 30 });
+  assert.deepEqual(p.added, { products: 30, recipes: 20, days: 30, shopping: 4 });
   assert.equal(p.menu.startDate, '2026-12-18');
 });
 test('starterPatch: свои правки и дата начала не затираются', () => {
@@ -145,7 +145,7 @@ test('starterPatch: свои правки и дата начала не зати
   assert.equal(p.recipes.items['d-plov'], undefined);
   assert.equal(p.menu.days['1'], undefined);
   assert.equal(p.menu.startDate, undefined);
-  assert.deepEqual(p.added, { products: 29, recipes: 19, days: 29 });
+  assert.deepEqual(p.added, { products: 29, recipes: 19, days: 29, shopping: 4 });
 });
 
 // ---------- хранилище ----------
@@ -178,7 +178,7 @@ test('patchMeta будит подписчиков', async () => {
 test('loadStarterSet: загружает набор, второй запуск ничего не добавляет и не затирает правки', async () => {
   const s = createLocalStore(fakeStorage());
   const added = await loadStarterSet(s, '2026-12-18');
-  assert.deepEqual(added, { products: 30, recipes: 20, days: 30 });
+  assert.deepEqual(added, { products: 30, recipes: 20, days: 30, shopping: 4 });
   const id = menuDocId('2026-12-18');
   assert.equal(id, 'menu-2026-12');
   assert.equal((await s.getMeta(id)).startDate, '2026-12-18');
@@ -186,7 +186,7 @@ test('loadStarterSet: загружает набор, второй запуск �
   await s.patchMeta('products', { items: { 'p-peas': { price: 1700 } } });
   await s.patchMeta(id, { days: { '5': { dinner: 'd-plov' } } });
   const again = await loadStarterSet(s, '2026-12-20');
-  assert.deepEqual(again, { products: 0, recipes: 0, days: 0 });
+  assert.deepEqual(again, { products: 0, recipes: 0, days: 0, shopping: 0 });
   assert.equal((await s.getMeta('products')).items['p-peas'].price, 1700);
   assert.equal((await s.getMeta('products')).items['p-peas'].name, 'Горох целый'); // остальные поля на месте
   assert.equal((await s.getMeta(id)).days['5'].dinner, 'd-plov'); // правка меню жива

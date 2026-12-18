@@ -30,7 +30,10 @@ export function createLocalStore(storage = globalThis.localStorage) {
   return {
     async addEntry(entry) {
       const data = load();
-      const full = { ...entry, createdAt: Date.now(), id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
+      // Если номер (id) передан заранее, повторная запись с тем же номером заменяет прежнюю, а не дублирует её.
+      const id = entry.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const full = { ...entry, createdAt: Date.now(), id };
+      data.entries = data.entries.filter((e) => e.id !== id);
       data.entries.push(full);
       save(data);
       return full;

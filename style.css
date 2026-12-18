@@ -193,3 +193,56 @@ button.danger[hidden] { display: none; }
 .sw { width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--border); }
 .sw-warm { background: linear-gradient(135deg, #FBF4E8 0 55%, #1F5B47 55%); }
 .sw-night { background: linear-gradient(135deg, #141824 0 55%, #8191FF 55%); }
+
+/* ---------- Вкладка «Продукты» ---------- */
+.segbar { display: flex; gap: 6px; background: var(--soft); border-radius: 16px; padding: 4px; margin: 0 0 16px; }
+.segbar button { flex: 1; min-width: 0; background: none; color: var(--muted); min-height: 44px; padding: 8px 4px; font-size: 15px; border-radius: 12px; }
+.segbar button.on { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+.segbar.small { margin-bottom: 12px; }
+h3.aisle { font-size: 14px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 18px 6px 8px; }
+.hero-day { background: var(--hero-bg); color: var(--hero-text); border-color: transparent; }
+.hero-day .muted { color: var(--hero-sub); }
+.meal .mid { margin: 4px 0 4px; }
+.meal .row button { min-height: 52px; }
+.meal.is-eaten .mid { opacity: .6; text-decoration: line-through; }
+.takeout { margin: 8px 0 0; padding-left: 20px; } .takeout li { margin: 4px 0; } .takeout b { white-space: nowrap; }
+.month-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.month-row:last-child { border-bottom: 0; } .month-row b { width: 24px; text-align: right; flex: none; }
+.month-row.now { background: var(--soft); border-radius: 10px; margin: 0 -8px; padding: 10px 8px; }
+
+/* Покупки */
+.shop-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.shop-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.shop-row:last-child { border-bottom: 0; }
+.shop-row .grow { cursor: pointer; padding: 6px 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; }
+.shop-row .title { font-weight: 600; overflow-wrap: anywhere; }
+.shop-row.done .title { text-decoration: line-through; opacity: .6; }
+.shop-row .price { font-weight: 700; white-space: nowrap; font-size: 15px; }
+.shop-row .price.tap { text-decoration: underline dotted; cursor: pointer; padding: 12px 4px; }
+button.check { flex: none; width: 44px; height: 44px; min-height: 44px; border-radius: 14px; padding: 0; background: var(--bg); color: var(--on-accent); border: 2px solid var(--muted); font-size: 22px; line-height: 1; }
+button.check.on { background: var(--accent); border-color: var(--accent); }
+.ok-text { color: var(--ok); }
+details.card summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.rest-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 15px; }
+.rest-row:last-child { border-bottom: 0; }
+
+/* Каталог */
+.food-row { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); cursor: pointer; min-height: 56px; }
+.food-row:last-child { border-bottom: 0; } .food-row:active { background: var(--soft); }
+.food-row .title { font-weight: 600; overflow-wrap: anywhere; } .food-row.dim { opacity: .55; } .chev { color: var(--muted); font-size: 22px; }
+
+/* Окно правки */
+.row2 { display: flex; gap: 10px; } .row2 > .field { flex: 1; min-width: 0; }
+.ing { display: grid; grid-template-columns: minmax(0, 1fr) 84px 28px 44px; gap: 6px; align-items: center; margin: 8px 0; }
+.ing select, .ing input { min-height: 48px; width: 100%; padding: 8px 10px; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1.5px solid var(--border); border-radius: 12px; }
+.ing .unit { font-size: 13px; } .ing .ghost { margin: 0; }
+.picklist { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+button.pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: var(--soft); color: var(--text); font-weight: 400; }
+button.pick b { font-weight: 600; } button.pick span { font-size: 14px; }
+#food-sheet .danger { margin-top: 10px; }
+
+/* Сообщение «Отменить» */
+.toast { position: fixed; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); max-width: 536px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--text); color: var(--bg); padding: 8px 8px 8px 16px; border-radius: 16px; z-index: 20; box-shadow: var(--shadow); }
+.toast[hidden] { display: none; }
+.toast button { background: var(--bg); color: var(--text); min-height: 44px; padding: 8px 14px; }

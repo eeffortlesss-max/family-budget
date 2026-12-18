@@ -125,7 +125,7 @@ export async function createFirebaseStore(config) {
       (snap) => {
         // Без сети и без кэша Firestore присылает «документа нет» из кэша. Этому верить нельзя:
         // иначе мы затрём сохранённую копию и кнопка «готовый набор» решит, что данных нет.
-        if (!snap.exists() && snap.metadata.fromCache) return;
+        if (!snap.exists() && snap.metadata?.fromCache) return;
         metaDocs[id] = snap.exists() ? snap.data() : {};
         metaLoaded[id] = true;
         saveMetaCache(); notify();
@@ -205,8 +205,11 @@ export async function createFirebaseStore(config) {
 
     // ----- те же методы, что у локального хранилища -----
     async addEntry(entry) {
-      const ref = fs.doc(fs.collection(db, 'families', familyCode, 'entries')); // id создаётся сразу, без сети
-      const full = { ...entry, createdAt: Date.now() };
+      // id создаётся сразу, без сети. Если номер передан заранее (покупки из «Продуктов»), берём его:
+      // тогда отметка с двух телефонов превратится в одну и ту же запись, а не в две.
+      const { id: wanted, ...fields } = entry;
+      const ref = wanted ? fs.doc(db, 'families', familyCode, 'entries', wanted) : fs.doc(fs.collection(db, 'families', familyCode, 'entries'));
+      const full = { ...fields, createdAt: Date.now() };
       fs.setDoc(ref, full).catch(report);
       return { ...full, id: ref.id };
     },
@@ -217,10 +220,7 @@ export async function createFirebaseStore(config) {
     // Выбрали другой месяц на экране — переключаем подписку на него.
     setMonth(key) {
       if (key !== watchedMonth && familyCode) {
-        const old = menuId();
         watchedMonth = key; watchMonth();
-        stopMeta[old]?.(); delete stopMeta[old]; // меню прошлого месяца больше не нужно
-        watchMeta(menuId()); // меню выбранного месяца
       }
     },
     // Все записи за всё время: читаем один раз по кнопке «Выгрузить» (а не при каждом открытии).
@@ -232,6 +232,7 @@ export async function createFirebaseStore(config) {
     // Если данных ещё нет совсем (первый запуск, подписка не успела ответить), спрашиваем облако напрямую.
     // Нет связи — будет ошибка, а не «пусто»: так «готовый набор» никогда не затрёт чужие данные.
     async getMeta(id) {
+      watchMeta(id); // дальше следим и за этим документом (например, меню прошлого месяца)
       const have = metaDocs[id] && Object.keys(metaDocs[id]).length > 0;
       if (!have && !metaLoaded[id]) {
         const snap = await withTimeout(fs.getDoc(metaRef(id)), 10000);

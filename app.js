@@ -1,6 +1,7 @@
 // app.js — экраны и кнопки. Расчёты берём из logic.js, данные — из хранилища (store).
 import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress, sortEntries, bigGoalProgress, entriesToCsv } from './logic.js';
 import { createLocalStore } from './store.js';
+import { createFoodUI } from './food-ui.js';
 
 const TYPE_NAMES = { expense: 'Трата', income: 'Доход', saving: 'Накопление' };
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -114,9 +115,16 @@ export async function start(store) {
       <button class="secondary round" data-month="1" aria-label="Следующий месяц">›</button>
     </div>`;
 
+  // Вкладка «Продукты» живёт в food-ui.js; ей нужны только эти помощники.
+  const food = createFoodUI({
+    store, esc, money, icon, toInput, todayStr, niceDate,
+    settings: () => state.settings, entries: () => state.entries, refresh: () => render(),
+  });
+
   async function reload() {
     state.entries = await store.listEntries();
     state.settings = await store.getSettings();
+    if (state.tab === 'food') await food.load(); // данные «Продуктов» читаем, только когда вкладка открыта
     // Пока человек печатает в поле (лимит, цель, настройки), экран не перерисовываем,
     // иначе набранный текст пропадёт, когда второй добавит запись. Данные уже обновлены.
     const a = document.activeElement;
@@ -153,6 +161,7 @@ export async function start(store) {
       ${bigGoal().target ? (() => { const g = bigGoal(); return `<div class="card"><div class="muted">${icon('star', 16)} ${esc(state.settings.bigGoal.name || 'Большая цель')}</div>
         <div class="mid">${money(g.saved)} <span class="muted">из ${money(g.target)}</span></div>
         <div class="bar"><i style="width:${Math.round(g.ratio * 100)}%"></i></div><div class="muted">${bigGoalText(g)}</div></div>`; })() : ''}
+      ${summaryCard()}
       <h2>${state.showAll ? 'Все записи месяца' : 'Последние записи'}</h2><div class="card list">${rows}</div>
       ${list.length > 10 ? `<button class="secondary wide" data-show-all>${state.showAll ? 'Свернуть' : `Показать все (${list.length})`}</button>` : ''}
       ${list.length ? '<p class="muted center hint">Нажмите на запись, чтобы изменить или удалить её</p>' : ''}`;
@@ -209,27 +218,19 @@ export async function start(store) {
       ${bigGoalCard()}`;
   }
 
-  function summaryScreen() {
+  // «Итоги»: куда ушли деньги в этом месяце (карточка на «Главной»; раньше это была отдельная вкладка).
+  function summaryCard() {
     const spent = categoryStatus(state.entries, state.month, {}).filter((s) => s.spent > 0).sort((a, b) => b.spent - a.spent);
-    const t = monthTotals(state.entries, state.month);
-    const max = spent.length ? spent[0].spent : 1;
-    const rows = spent.length
-      ? spent.map((s) => `<div class="chart-row"><span><i class="mini">${iconFor(s.category)}</i> ${esc(s.category)}</span><div class="bar"><i style="width:${Math.round((s.spent / max) * 100)}%"></i></div><span class="amt">${money(s.spent)}</span></div>`).join('')
-      : `<div class="empty"><div class="empty-ico" aria-hidden="true">${icon('chart', 40)}</div><b>Трат пока нет</b><p class="muted">Как только появятся траты, здесь будет видно, куда ушли деньги.</p></div>`;
-    const sp = savingsProgress(state.entries, state.month, state.settings.goal);
-    return `${header('Итоги месяца', 'Что получилось')}
-      <div class="card stats">
-        <div class="stat"><span class="lbl">${icon('up', 18)} Доходы</span><b>${money(t.income)}</b></div>
-        <div class="stat"><span class="lbl">${icon('bag', 18)} Траты</span><b>${money(t.expense)}</b></div>
-        <div class="stat"><span class="lbl">${icon('piggy', 18)} Отложено</span><b>${money(sp.saved)}</b></div>
-        <div class="stat total ${t.left < 0 ? 'negative' : ''}"><span>Осталось</span><b>${money(t.left)}</b></div></div>
-      <h2>Куда ушли деньги</h2><div class="card">${rows}</div>`;
+    if (!spent.length) return '';
+    const max = spent[0].spent;
+    const rows = spent.map((s) => `<div class="chart-row"><span><i class="mini">${iconFor(s.category)}</i> ${esc(s.category)}</span><div class="bar"><i style="width:${Math.round((s.spent / max) * 100)}%"></i></div><span class="amt">${money(s.spent)}</span></div>`).join('');
+    return `<h2>Куда ушли деньги</h2><div class="card">${rows}</div>`;
   }
 
   function settingsScreen() {
     const s = state.settings;
     const familyCode = store.currentUser?.()?.familyCode; // есть только в облачной версии
-    const currencies = ['MDL', 'RUB', 'UAH', 'EUR', 'USD', 'RON'];
+    const currencies = ['PRB', 'MDL', 'RUB', 'UAH', 'EUR', 'USD', 'RON'];
     return `<header class="top"><h1>Настройки</h1><p class="hello">Подстроим приложение под вас</p></header>
       <div class="card">
         <label class="field">Валюта
@@ -255,17 +256,19 @@ export async function start(store) {
         <div class="row"><button class="secondary" id="copy-code">Скопировать код</button><button class="secondary" id="sign-out">Выйти</button></div></div>` : ''}`;
   }
 
-  const screens = { home: homeScreen, budget: budgetScreen, savings: savingsScreen, summary: summaryScreen, settings: settingsScreen };
+  const screens = { home: homeScreen, budget: budgetScreen, savings: savingsScreen, food: () => food.render(), settings: settingsScreen };
 
   function render() {
     // Если валюта ещё не выбрана — сначала отправляем в настройки.
     if (!state.settings.currency && state.tab !== 'settings') state.tab = 'settings';
     view.innerHTML = screens[state.tab]();
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
+    document.getElementById('add-btn').hidden = state.tab === 'food'; // на «Продуктах» плавающий «+» закрывает галочки
   }
 
   // ---------- Действия на экране (нажатия делаем «на лету» через view) ----------
   view.addEventListener('click', async (ev) => {
+    if (ev.target.closest('[data-food]')) { await food.onClick(ev); return; } // вкладка «Продукты»
     const row = ev.target.closest('[data-edit]');
     if (row) { openEdit(row.dataset.edit); return; }
     const el = ev.target.closest('button');
@@ -319,11 +322,13 @@ export async function start(store) {
   }
   // Запись можно открыть с клавиатуры (Enter / пробел).
   view.addEventListener('keydown', (ev) => {
+    food.onKey(ev);
     const row = ev.target.closest?.('[data-edit]');
     if (row && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); openEdit(row.dataset.edit); }
   });
   // Лимиты и цель сохраняются, когда поле «потеряло фокус» (change).
   view.addEventListener('change', async (ev) => {
+    if (food.onChange(ev)) return;
     const el = ev.target;
     if (el.dataset.limit) {
       const limits = { ...state.settings.limits };
@@ -355,7 +360,10 @@ export async function start(store) {
   });
   document.getElementById('tabs').addEventListener('click', (ev) => {
     const b = ev.target.closest('button');
-    if (b) { state.tab = b.dataset.tab; render(); }
+    if (b) {
+      state.tab = b.dataset.tab; render();
+      if (state.tab === 'food') food.load().then(() => { if (state.tab === 'food') render(); }); // свежие данные «Продуктов»
+    }
   });
 
   // ---------- Окно «Новая запись» ----------

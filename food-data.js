@@ -89,14 +89,14 @@ const I = (productId, amount) => ({ productId, amount });
 const ASSUMED = 'Примерная норма на двоих, проверь и поправь.';
 const RECIPES = {
   // --- ужины ---
-  'd-peasoup': { name: 'Гороховый суп с Невской и картошкой', type: 'cook', keepDays: 4, note: 'На 4 дня: к концу суп на пределе хранения, храни в холодильнике.', ingredients: [I('p-peas', 300), I('p-nevskaya', 117), I('p-potato', 1200)] },
+  'd-peasoup': { name: 'Гороховый суп с Невской и картошкой', type: 'cook', keepDays: 3, note: 'На 4 дня: к концу суп на пределе хранения, храни в холодильнике.', ingredients: [I('p-peas', 300), I('p-nevskaya', 117), I('p-potato', 1200)] },
   'd-roast': { name: 'Жаркое картошка с курицей', type: 'cook', keepDays: 4, note: '', ingredients: [I('p-potato', 3200), I('p-chicken', 900)] },
   'd-plov': { name: 'Плов с курицей', type: 'cook', keepDays: 3, note: '', ingredients: [I('p-rice', 600), I('p-chicken', 700)] },
-  'd-noodle': { name: 'Суп-лапша с курицей и картошкой', type: 'cook', keepDays: 4, note: 'На 4 дня: к концу суп на пределе хранения. Яиц в лапше 2 шт — допущение, проверь.', ingredients: [I('p-flour', 250), I('p-egg', 2), I('p-chicken', 500), I('p-potato', 1500)] },
+  'd-noodle': { name: 'Суп-лапша с курицей и картошкой', type: 'cook', keepDays: 3, note: 'На 4 дня: к концу суп на пределе хранения. Яиц в лапше 2 шт — допущение, проверь.', ingredients: [I('p-flour', 250), I('p-egg', 2), I('p-chicken', 500), I('p-potato', 1500)] },
   'd-pasta': { name: 'Запечённые макароны с колбасой, сыром и яйцом', type: 'cook', keepDays: 3, note: '', ingredients: [I('p-rozhki', 600), I('p-venger', 300), I('p-cheese', 300), I('p-egg', 6), I('p-milk', 600)] },
   'd-peakasha': { name: 'Гороховая каша с сосисками и жареным луком', type: 'cook', keepDays: 4, note: '', ingredients: [I('p-peas', 700), I('p-sausage', 300)] },
   'd-cutlets': { name: 'Куриные котлеты с картофельным пюре', type: 'cook', keepDays: 4, note: '', ingredients: [I('p-chicken', 800), I('p-oats', 200), I('p-potato', 3000), I('p-egg', 2), I('p-butter', 100)] },
-  'd-barleysoup': { name: 'Перловый суп с сосисками и картошкой', type: 'cook', keepDays: 4, note: 'На 4 дня: к концу суп на пределе хранения.', ingredients: [I('p-barley', 400), I('p-sausage', 200), I('p-potato', 1500)] },
+  'd-barleysoup': { name: 'Перловый суп с сосисками и картошкой', type: 'cook', keepDays: 3, note: 'На 4 дня: к концу суп на пределе хранения.', ingredients: [I('p-barley', 400), I('p-sausage', 200), I('p-potato', 1500)] },
   // --- завтраки (на один день, на двоих) ---
   'b-oatmeal': { name: 'Овсянка на молоке', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-oats', 100), I('p-milk', 300), I('p-butter', 10)] },
   'b-sandwich': { name: 'Бутерброды с Янтарём и Невской', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-yantar', 100), I('p-nevskaya', 55)] },
@@ -111,6 +111,13 @@ const RECIPES = {
   'b-mamalyga': { name: 'Мамалыга с сыром и сметаной', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-corn', 150), I('p-cheese', 100), I('p-smetana-bag', 50)] },
   'b-blini-smetana': { name: 'Блины со сметаной', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-flour', 100), I('p-egg', 2), I('p-milk', 250), I('p-smetana-bag', 50)] },
 };
+
+// Приём пищи у каждого рецепта: по номеру (b- завтрак, d- ужин)
+for (const [id, r] of Object.entries(RECIPES)) r.slot = id.startsWith('b-') ? 'breakfast' : 'dinner';
+
+// Количества из списка покупок пользователя, которые отличаются от «самого экономного» расчёта:
+// молоко 7 пачек, яйца 50 шт, сметана 2 пачки, курица 3 кг. Остальное программа считает сама.
+const SHOPPING = { 'p-milk': { qty: 7 }, 'p-egg': { qty: 50 }, 'p-smetana-bag': { qty: 2 }, 'p-chicken': { qty: 3000 } };
 
 // ---------- Стартовое меню: что на какой день ----------
 // Ужины: [первый день, последний день, рецепт]
@@ -138,7 +145,7 @@ function buildDays() {
 
 // Готовые копии стартового набора (чтобы никто случайно не испортил исходные данные)
 export function starterSet() {
-  return JSON.parse(JSON.stringify({ products: CATALOG, recipes: RECIPES, days: buildDays() }));
+  return JSON.parse(JSON.stringify({ products: CATALOG, recipes: RECIPES, days: buildDays(), shopping: SHOPPING }));
 }
 
 // Что нужно ДОБАВИТЬ из стартового набора. Всё, что уже есть, пропускается — ничего не затирается.
@@ -150,14 +157,15 @@ export function starterPatch(existing, startDate) {
   const products = onlyNew(set.products, existing.products?.items);
   const recipes = onlyNew(set.recipes, existing.recipes?.items);
   const days = onlyNew(set.days, existing.menu?.days);
+  const shopping = onlyNew(set.shopping, existing.menu?.shopping);
   // Дату начала ставим, только если её ещё нет (чтобы не сдвинуть уже идущее меню)
-  const menu = { days };
+  const menu = { days, shopping };
   if (!existing.menu?.startDate) menu.startDate = startDate;
   return {
     products: { items: products },
     recipes: { items: recipes },
     menu,
-    added: { products: Object.keys(products).length, recipes: Object.keys(recipes).length, days: Object.keys(days).length },
+    added: { products: Object.keys(products).length, recipes: Object.keys(recipes).length, days: Object.keys(days).length, shopping: Object.keys(shopping).length },
   };
 }
 
@@ -173,6 +181,6 @@ export async function loadStarterSet(store, startDate) {
   const patch = starterPatch(existing, startDate);
   if (patch.added.products) await store.patchMeta('products', patch.products);
   if (patch.added.recipes) await store.patchMeta('recipes', patch.recipes);
-  if (patch.added.days || patch.menu.startDate) await store.patchMeta(menuId, patch.menu);
+  if (patch.added.days || patch.added.shopping || patch.menu.startDate) await store.patchMeta(menuId, patch.menu);
   return patch.added;
 }
