@@ -107,17 +107,30 @@ export async function createFirebaseStore(config) {
   // Копия последних данных лежит в localStorage: экран открывается сразу, даже без сети.
   let metaDocs = {}; // id документа → данные
   let stopMeta = {}; // id документа → функция «отписаться»
+  let metaLoaded = {}; // id документа → true, когда пришли настоящие данные (а не пустой снимок без сети)
   let pending = null; // очередь записей, не подтверждённых облаком
   const metaRef = (id) => fs.doc(db, 'families', familyCode, 'meta', id);
   const cacheKey = () => `food-cache-${familyCode}`;
   const saveMetaCache = () => { try { localStorage.setItem(cacheKey(), JSON.stringify(metaDocs)); } catch (e) { /* не страшно */ } };
-  const stopFood = () => { Object.values(stopMeta).forEach((f) => f()); stopMeta = {}; };
+  const stopFood = () => { Object.values(stopMeta).forEach((f) => f()); stopMeta = {}; metaLoaded = {}; };
   const menuId = () => `menu-${watchedMonth}`;
+  // Если облако навсегда отказало (нет прав, неверные данные), задание из очереди убираем, иначе оно будет повторяться вечно.
+  const sendFailed = (qid) => (err) => {
+    report(err);
+    if (['permission-denied', 'invalid-argument'].includes(err?.code)) pending.done(qid);
+  };
   function watchMeta(id) {
     if (stopMeta[id]) return; // уже следим
     stopMeta[id] = fs.onSnapshot(metaRef(id),
-      (snap) => { metaDocs[id] = snap.exists() ? snap.data() : {}; saveMetaCache(); notify(); },
-      (err) => console.error(`meta(${id}):`, err));
+      (snap) => {
+        // Без сети и без кэша Firestore присылает «документа нет» из кэша. Этому верить нельзя:
+        // иначе мы затрём сохранённую копию и кнопка «готовый набор» решит, что данных нет.
+        if (!snap.exists() && snap.metadata.fromCache) return;
+        metaDocs[id] = snap.exists() ? snap.data() : {};
+        metaLoaded[id] = true;
+        saveMetaCache(); notify();
+      },
+      (err) => { console.error(`meta(${id}):`, err); delete stopMeta[id]; }); // подписка умерла: можно подписаться заново
   }
   // Начинаем следить за каталогом, рецептами и меню текущего месяца
   function startFood() {
@@ -127,7 +140,7 @@ export async function createFirebaseStore(config) {
     ['products', 'recipes', menuId()].forEach(watchMeta);
     // Не дошедшее до облака с прошлого раза (например, отметки в магазине без сети) отправляем снова
     for (const job of pending.list()) {
-      fs.setDoc(metaRef(job.id), job.changes, { merge: true }).then(() => pending.done(job.qid)).catch(report);
+      fs.setDoc(metaRef(job.id), job.changes, { merge: true }).then(() => pending.done(job.qid)).catch(sendFailed(job.qid));
     }
   }
 
@@ -215,16 +228,27 @@ export async function createFirebaseStore(config) {
     async getSettings() { return settings; },
     async saveSettings(s) { settings = { ...DEFAULT_SETTINGS, ...s }; fs.setDoc(fs.doc(db, 'families', familyCode, 'meta', 'settings'), s).catch(report); notify(); },
     // ----- «Продукты» -----
-    // Документ целиком (пустой {}, если ещё нет). Возвращаем копию, чтобы её случайно не испортили.
-    async getMeta(id) { return JSON.parse(JSON.stringify(metaDocs[id] ?? {})); },
+    // Документ целиком (пустой {}, если его правда нет). Возвращаем копию, чтобы её случайно не испортили.
+    // Если данных ещё нет совсем (первый запуск, подписка не успела ответить), спрашиваем облако напрямую.
+    // Нет связи — будет ошибка, а не «пусто»: так «готовый набор» никогда не затрёт чужие данные.
+    async getMeta(id) {
+      const have = metaDocs[id] && Object.keys(metaDocs[id]).length > 0;
+      if (!have && !metaLoaded[id]) {
+        const snap = await withTimeout(fs.getDoc(metaRef(id)), 10000);
+        metaDocs[id] = snap.exists() ? snap.data() : {};
+        metaLoaded[id] = true;
+      }
+      return JSON.parse(JSON.stringify(metaDocs[id] ?? {}));
+    },
     // Дописать часть полей документа. Отдельные поля (merge), поэтому два телефона не затирают друг друга.
     // На экране видно сразу; если сети нет, запись лежит в очереди и уйдёт позже (в том числе после перезапуска).
     async patchMeta(id, changes) {
+      if (!pending) throw new Error('Сначала нужно войти в семью'); // без семьи писать некуда
       const clean = JSON.parse(JSON.stringify(changes)); // Firestore не принимает undefined
       metaDocs[id] = deepMerge(metaDocs[id], clean);
       saveMetaCache(); notify();
       const qid = pending.add({ id, changes: clean });
-      fs.setDoc(metaRef(id), clean, { merge: true }).then(() => pending.done(qid)).catch(report);
+      fs.setDoc(metaRef(id), clean, { merge: true }).then(() => pending.done(qid)).catch(sendFailed(qid));
     },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };

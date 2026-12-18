@@ -92,7 +92,7 @@ const RECIPES = {
   'd-peasoup': { name: 'Гороховый суп с Невской и картошкой', type: 'cook', keepDays: 4, note: 'На 4 дня: к концу суп на пределе хранения, храни в холодильнике.', ingredients: [I('p-peas', 300), I('p-nevskaya', 117), I('p-potato', 1200)] },
   'd-roast': { name: 'Жаркое картошка с курицей', type: 'cook', keepDays: 4, note: '', ingredients: [I('p-potato', 3200), I('p-chicken', 900)] },
   'd-plov': { name: 'Плов с курицей', type: 'cook', keepDays: 3, note: '', ingredients: [I('p-rice', 600), I('p-chicken', 700)] },
-  'd-noodle': { name: 'Суп-лапша с курицей и картошкой', type: 'cook', keepDays: 4, note: 'На 4 дня: к концу суп на пределе хранения.', ingredients: [I('p-flour', 250), I('p-egg', 2), I('p-chicken', 500), I('p-potato', 1500)] },
+  'd-noodle': { name: 'Суп-лапша с курицей и картошкой', type: 'cook', keepDays: 4, note: 'На 4 дня: к концу суп на пределе хранения. Яиц в лапше 2 шт — допущение, проверь.', ingredients: [I('p-flour', 250), I('p-egg', 2), I('p-chicken', 500), I('p-potato', 1500)] },
   'd-pasta': { name: 'Запечённые макароны с колбасой, сыром и яйцом', type: 'cook', keepDays: 3, note: '', ingredients: [I('p-rozhki', 600), I('p-venger', 300), I('p-cheese', 300), I('p-egg', 6), I('p-milk', 600)] },
   'd-peakasha': { name: 'Гороховая каша с сосисками и жареным луком', type: 'cook', keepDays: 4, note: '', ingredients: [I('p-peas', 700), I('p-sausage', 300)] },
   'd-cutlets': { name: 'Куриные котлеты с картофельным пюре', type: 'cook', keepDays: 4, note: '', ingredients: [I('p-chicken', 800), I('p-oats', 200), I('p-potato', 3000), I('p-egg', 2), I('p-butter', 100)] },
