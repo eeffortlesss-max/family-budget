@@ -134,6 +134,8 @@ export async function createFirebaseStore(config) {
       fs.setDoc(ref, full).catch(report);
       return { ...full, id: ref.id };
     },
+    // Меняем поля записи; merge:true оставляет остальные поля (например createdAt) как были.
+    async updateEntry(id, changes) { fs.setDoc(fs.doc(db, 'families', familyCode, 'entries', id), changes, { merge: true }).catch(report); },
     async deleteEntry(id) { fs.deleteDoc(fs.doc(db, 'families', familyCode, 'entries', id)).catch(report); },
     async listEntries() { return entries; },
     async getSettings() { return settings; },

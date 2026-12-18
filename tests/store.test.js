@@ -44,3 +44,14 @@ test('saveSettings сохраняется', async () => {
   const s2 = createLocalStore(st);
   assert.equal((await s2.getSettings()).currency, 'MDL');
 });
+
+test('updateEntry меняет сумму и категорию, id и дата создания остаются', async () => {
+  const s = createLocalStore(fakeStorage());
+  const e = await s.addEntry(sample);
+  await s.updateEntry(e.id, { amount: 999, category: 'кафе' });
+  const [got] = await s.listEntries();
+  assert.equal(got.amount, 999);
+  assert.equal(got.category, 'кафе');
+  assert.equal(got.id, e.id);
+  assert.equal(got.createdAt, e.createdAt);
+});

@@ -8,9 +8,21 @@ const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', '�
 // Защита от «грязного» текста: превращаем <, > и & в безопасные символы.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Выбранное оформление («warm» — тёплое, «night» — ночное) помним в телефоне.
+const design = () => (localStorage.getItem('design') === 'night' ? 'night' : 'warm');
+function setDesign(name) {
+  localStorage.setItem('design', name);
+  document.documentElement.dataset.design = name;
+  // Цвет строки состояния телефона подстраиваем под оформление.
+  document.querySelectorAll('meta[name=theme-color]').forEach((m) => {
+    m.content = name === 'night' ? '#090B12' : (m.media.includes('dark') ? '#1A1714' : '#FBF4E8');
+  });
+}
+setDesign(design());
+
 export async function start(store) {
   const view = document.getElementById('view');
-  const state = { tab: 'home', month: monthKey(new Date()), entries: [], settings: null };
+  const state = { showAll: false, tab: 'home', month: monthKey(new Date()), entries: [], settings: null };
 
   // ---------- Вспомогательное ----------
   // 125050 -> "1 250,50 MDL"
@@ -33,17 +45,50 @@ export async function start(store) {
     const [y, m] = state.month.split('-').map(Number);
     return `${MONTHS[m - 1]} ${y}`;
   };
-  // Эмодзи-иконка категории: ищем по ключевым словам, иначе — ярлычок.
+  // Иконки: простые линейные SVG (одинаково выглядят на iPhone и Android).
+  // У каждой категории свой цвет (hue) — иконка лежит на мягкой цветной плашке.
+  const SVG = {
+    cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+    bus: '<path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>',
+    coffee: '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
+    home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/>',
+    heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+    shirt: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
+    gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+    star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    phone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+    briefcase: '<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
+    sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+    tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+    bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+    up: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+    piggy: '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><path d="M16 11h.01"/>',
+    chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+    sprout: '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>',
+  };
+  const icon = (key, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[key]}</svg>`;
+  // [слово в названии, иконка, цвет]
   const ICONS = [
-    [/продукт|еда|магазин|супермаркет/i, '🛒'], [/транспорт|авто|бензин|машин|такси/i, '🚌'],
-    [/кафе|ресторан|обед|кофе/i, '☕'], [/дом|квартир|коммун|жиль|аренд/i, '🏠'],
-    [/дет|ребён|ребен|школ|сад/i, '🧸'], [/здоров|аптек|врач|медиц/i, '💊'],
-    [/одежд|обув/i, '👕'], [/подар|праздн/i, '🎁'], [/отдых|путеш|отпуск|развлеч|кино/i, '🎈'],
-    [/связь|интернет|телефон/i, '📱'], [/зарплат|доход/i, '💼'], [/другое|прочее|разное/i, '✨'],
+    [/продукт|еда|магазин|супермаркет/i, 'cart', 145], [/транспорт|авто|бензин|машин|такси/i, 'bus', 210],
+    [/кафе|ресторан|обед|кофе/i, 'coffee', 28], [/дом|квартир|коммун|жиль|аренд/i, 'home', 250],
+    [/дет|ребён|ребен|школ|сад/i, 'smile', 330], [/здоров|аптек|врач|медиц/i, 'heart', 355],
+    [/одежд|обув/i, 'shirt', 285], [/подар|праздн/i, 'gift', 315], [/отдых|путеш|отпуск|развлеч|кино/i, 'star', 45],
+    [/связь|интернет|телефон/i, 'phone', 190], [/зарплат|доход/i, 'briefcase', 160], [/другое|прочее|разное/i, 'sparkles', 270],
   ];
-  const iconFor = (name) => (ICONS.find(([re]) => re.test(name)) || [0, '🏷️'])[1];
-  const TYPE_ICONS = { expense: '🛍️', income: '💰', saving: '🐷' };
-  const entryIcon = (e) => (e.type === 'expense' ? iconFor(e.category) : TYPE_ICONS[e.type]);
+  // Плашка с иконкой. Для своих категорий цвет берём из «хеша» названия, чтобы он всегда был одинаковым.
+  const plate = (key, hue, size = 22) => `<span class="ico" style="--h:${hue}" aria-hidden="true">${icon(key, size)}</span>`;
+  const iconFor = (name) => {
+    const hit = ICONS.find(([re]) => re.test(name));
+    if (hit) return plate(hit[1], hit[2]);
+    let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) % 360;
+    return plate('tag', h);
+  };
+  const TYPE_PLATES = { expense: ['bag', 20], income: ['up', 150], saving: ['piggy', 195] };
+  const entryIcon = (e) => (e.type === 'expense' ? iconFor(e.category) : plate(...TYPE_PLATES[e.type]));
   // Дата «2026-12-18» -> «18 декабря»
   const MONTHS_GEN = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
   const niceDate = (d) => { const [, m, day] = d.split('-').map(Number); return `${day} ${MONTHS_GEN[m - 1]}`; };
@@ -78,28 +123,31 @@ export async function start(store) {
   function homeScreen() {
     const t = monthTotals(state.entries, state.month);
     const sp = savingsProgress(state.entries, state.month, state.settings.goal);
-    const list = sortEntries(state.entries.filter((e) => e.date.startsWith(state.month))).slice(0, 10);
+    const list = sortEntries(state.entries.filter((e) => e.date.startsWith(state.month)));
+    const shown = state.showAll ? list : list.slice(0, 10);
     const rows = list.length
-      ? list.map((e) => `
-        <div class="entry">
-          <span class="ico" aria-hidden="true">${entryIcon(e)}</span>
+      ? shown.map((e) => `
+        <div class="entry" data-edit="${esc(e.id)}" role="button" tabindex="0" aria-label="Изменить запись: ${esc(e.category)}">
+          ${entryIcon(e)}
           <div class="grow"><div class="title">${esc(e.category)} <span class="muted">· ${esc(e.who)}</span></div><div class="muted">${esc(TYPE_NAMES[e.type])}, ${esc(niceDate(e.date))}</div></div>
           <div class="sum ${esc(e.type)}">${e.type === 'income' ? '+' : e.type === 'saving' ? '→' : '−'}${money(e.amount)}</div>
-          <button class="ghost" data-del="${esc(e.id)}" aria-label="Удалить запись">✕</button>
+          <span class="edit-hint" aria-hidden="true">${icon('pencil', 15)}</span>
         </div>`).join('')
-      : `<div class="empty"><div class="empty-ico" aria-hidden="true">🌱</div><b>Здесь пока тихо</b><p class="muted">В этом месяце записей ещё нет. Добавьте первую трату или доход.</p><button data-open-add>Добавить трату</button></div>`;
+      : `<div class="empty"><div class="empty-ico" aria-hidden="true">${icon('sprout', 40)}</div><b>Здесь пока тихо</b><p class="muted">В этом месяце записей ещё нет. Добавьте первую трату или доход.</p><button data-open-add>Добавить трату</button></div>`;
     const noteLeft = t.left < 0 ? 'Расходы больше доходов. Давайте притормозим' : t.income === 0 && t.expense === 0 ? 'Добавьте доходы, и мы посчитаем остаток' : 'Можно спокойно планировать';
     const pct = Math.round(sp.ratio * 100);
     const ringBlock = sp.target
-      ? `${ring(sp.ratio, `<b>${pct}%</b>`)}<div class="grow"><div class="muted">🐷 Копилка месяца</div><div class="mid">${money(sp.saved)}</div><div class="muted">из ${money(sp.target)}</div></div>`
-      : `${ring(0, '<b>🐷</b>')}<div class="grow"><div class="muted">🐷 Копилка месяца</div><div class="mid">${money(sp.saved)}</div><div class="muted">Цель не задана — загляните во вкладку «Копилка»</div></div>`;
+      ? `${ring(sp.ratio, `<b>${pct}%</b>`)}<div class="grow"><div class="muted">${icon('piggy', 16)} Копилка месяца</div><div class="mid">${money(sp.saved)}</div><div class="muted">из ${money(sp.target)}</div></div>`
+      : `${ring(0, `<b>${icon('piggy', 30)}</b>`)}<div class="grow"><div class="muted">${icon('piggy', 16)} Копилка месяца</div><div class="mid">${money(sp.saved)}</div><div class="muted">Цель не задана — загляните во вкладку «Копилка»</div></div>`;
     return `${header('Главная', 'Как у нас дела с деньгами')}
       <div class="card hero ${t.left < 0 ? 'neg' : ''}"><div class="hero-cap">Осталось на месяц</div>
         <div class="big ${t.left < 0 ? 'negative' : ''}">${money(t.left)}</div>
         <div class="hero-note">${noteLeft}</div>
-        <div class="chips"><span class="chip">💰 Доходы ${money(t.income)}</span><span class="chip">🛍️ Траты ${money(t.expense)}</span></div></div>
+        <div class="chips"><span class="chip">${icon('up', 16)} Доходы ${money(t.income)}</span><span class="chip">${icon('bag', 16)} Траты ${money(t.expense)}</span></div></div>
       <div class="card ring-card">${ringBlock}</div>
-      <h2>Последние записи</h2><div class="card list">${rows}</div>`;
+      <h2>${state.showAll ? 'Все записи месяца' : 'Последние записи'}</h2><div class="card list">${rows}</div>
+      ${list.length > 10 ? `<button class="secondary wide" data-show-all>${state.showAll ? 'Свернуть' : `Показать все (${list.length})`}</button>` : ''}
+      ${list.length ? '<p class="muted center hint">Нажмите на запись, чтобы изменить или удалить её</p>' : ''}`;
   }
 
   function budgetScreen() {
@@ -111,7 +159,7 @@ export async function start(store) {
         : s.state === 'warn' ? '<div class="note warn-text">Почти весь лимит</div>'
           : s.limit ? `<div class="muted note">Осталось ${money(s.limit - s.spent)}</div>` : '';
       return `<div class="card cat ${s.state === 'over' ? 'is-over' : ''}">
-        <div class="cat-head"><span class="ico" aria-hidden="true">${iconFor(name)}</span><b class="grow">${esc(name)}</b><span class="spent">${money(s.spent)}</span></div>
+        <div class="cat-head">${iconFor(name)}<b class="grow">${esc(name)}</b><span class="spent">${money(s.spent)}</span></div>
         <div class="bar"><i class="${s.state}" style="width:${Math.min(100, Math.round(s.ratio * 100))}%"></i></div>
         ${note}
         <label class="field">Лимит на месяц
@@ -123,7 +171,7 @@ export async function start(store) {
 
   function savingsScreen() {
     const sp = savingsProgress(state.entries, state.month, state.settings.goal);
-    const msg = !sp.target ? 'Задайте цель, чтобы видеть прогресс.' : sp.onTrack ? 'Цель месяца выполнена 🎉' : `Осталось отложить ${money(sp.target - sp.saved)}`;
+    const msg = !sp.target ? 'Задайте цель, чтобы видеть прогресс.' : sp.onTrack ? 'Цель месяца выполнена!' : `Осталось отложить ${money(sp.target - sp.saved)}`;
     return `${header('Копилка', 'Откладываем вместе')}
       <div class="card savings">
         <div class="ring-center">${ring(sp.ratio, `<b>${Math.round(sp.ratio * 100)}%</b><small>цели</small>`, 176)}</div>
@@ -141,14 +189,14 @@ export async function start(store) {
     const t = monthTotals(state.entries, state.month);
     const max = spent.length ? spent[0].spent : 1;
     const rows = spent.length
-      ? spent.map((s) => `<div class="chart-row"><span><i aria-hidden="true">${iconFor(s.category)}</i> ${esc(s.category)}</span><div class="bar"><i style="width:${Math.round((s.spent / max) * 100)}%"></i></div><span class="amt">${money(s.spent)}</span></div>`).join('')
-      : '<div class="empty"><div class="empty-ico" aria-hidden="true">📊</div><b>Трат пока нет</b><p class="muted">Как только появятся траты, здесь будет видно, куда ушли деньги.</p></div>';
+      ? spent.map((s) => `<div class="chart-row"><span><i class="mini">${iconFor(s.category)}</i> ${esc(s.category)}</span><div class="bar"><i style="width:${Math.round((s.spent / max) * 100)}%"></i></div><span class="amt">${money(s.spent)}</span></div>`).join('')
+      : `<div class="empty"><div class="empty-ico" aria-hidden="true">${icon('chart', 40)}</div><b>Трат пока нет</b><p class="muted">Как только появятся траты, здесь будет видно, куда ушли деньги.</p></div>`;
     const sp = savingsProgress(state.entries, state.month, state.settings.goal);
     return `${header('Итоги месяца', 'Что получилось')}
       <div class="card stats">
-        <div class="stat"><span>💰 Доходы</span><b>${money(t.income)}</b></div>
-        <div class="stat"><span>🛍️ Траты</span><b>${money(t.expense)}</b></div>
-        <div class="stat"><span>🐷 Отложено</span><b>${money(sp.saved)}</b></div>
+        <div class="stat"><span class="lbl">${icon('up', 18)} Доходы</span><b>${money(t.income)}</b></div>
+        <div class="stat"><span class="lbl">${icon('bag', 18)} Траты</span><b>${money(t.expense)}</b></div>
+        <div class="stat"><span class="lbl">${icon('piggy', 18)} Отложено</span><b>${money(sp.saved)}</b></div>
         <div class="stat total ${t.left < 0 ? 'negative' : ''}"><span>Осталось</span><b>${money(t.left)}</b></div></div>
       <h2>Куда ушли деньги</h2><div class="card">${rows}</div>`;
   }
@@ -169,7 +217,13 @@ export async function start(store) {
           <input id="set-cats" value="${esc(s.categories.join(', '))}"></label>
         <button id="save-settings">Сохранить настройки</button>
       </div>
-      ${familyCode ? `<div class="card"><div class="muted">👨‍👩‍👧 Код семьи (для второго человека)</div><div class="big code">${esc(familyCode)}</div>
+      <div class="card"><div class="muted">Оформление</div>
+        <div class="design-pick">
+          <button class="design-opt ${design() === 'warm' ? 'on' : ''}" data-design="warm"><span class="sw sw-warm"></span>Тёплое</button>
+          <button class="design-opt ${design() === 'night' ? 'on' : ''}" data-design="night"><span class="sw sw-night"></span>Ночное</button>
+        </div>
+        <div class="muted">Выбор действует только на этом телефоне.</div></div>
+      ${familyCode ? `<div class="card"><div class="muted">${icon('users', 16)} Код семьи (для второго человека)</div><div class="big code">${esc(familyCode)}</div>
         <div class="row"><button class="secondary" id="copy-code">Скопировать код</button><button class="secondary" id="sign-out">Выйти</button></div></div>` : ''}`;
   }
 
@@ -184,14 +238,14 @@ export async function start(store) {
 
   // ---------- Действия на экране (нажатия делаем «на лету» через view) ----------
   view.addEventListener('click', async (ev) => {
+    const row = ev.target.closest('[data-edit]');
+    if (row) { openEdit(row.dataset.edit); return; }
     const el = ev.target.closest('button');
     if (!el) return;
+    if (el.dataset.design) { setDesign(el.dataset.design); render(); return; }
+    if (el.hasAttribute('data-show-all')) { state.showAll = !state.showAll; render(); return; }
     if (el.dataset.month) { state.month = shiftMonth(state.month, Number(el.dataset.month)); render(); }
     if (el.hasAttribute('data-open-add')) openAdd();
-    if (el.dataset.del) {
-      const e = state.entries.find((x) => x.id === el.dataset.del);
-      if (e && confirm(`Удалить запись «${e.category}» на ${money(e.amount)}?`)) await store.deleteEntry(e.id);
-    }
     if (el.id === 'copy-code') { await navigator.clipboard?.writeText(store.currentUser().familyCode); el.textContent = 'Скопировано'; }
     if (el.id === 'sign-out' && confirm('Выйти из аккаунта?')) { await store.signOut(); location.reload(); }
     if (el.id === 'save-settings') {
@@ -204,6 +258,11 @@ export async function start(store) {
         who: [document.getElementById('set-who0').value.trim() || 'Я', document.getElementById('set-who1').value.trim() || 'Вторая половинка'],
       });
     }
+  });
+  // Запись можно открыть с клавиатуры (Enter / пробел).
+  view.addEventListener('keydown', (ev) => {
+    const row = ev.target.closest?.('[data-edit]');
+    if (row && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); openEdit(row.dataset.edit); }
   });
   // Лимиты и цель сохраняются, когда поле «потеряло фокус» (change).
   view.addEventListener('change', async (ev) => {
@@ -230,19 +289,54 @@ export async function start(store) {
   const dlg = document.getElementById('add-dialog');
   const amountEl = document.getElementById('amount');
   const errEl = document.getElementById('amount-error');
+  const titleEl = document.getElementById('dlg-title');
+  const delBtn = document.getElementById('delete-btn');
+  let editingId = null; // id записи, которую правим; null — значит добавляем новую
+  // Заполняем списки «Категория» и «Кто». extraCat/extraWho — значения старой записи,
+  // которых уже нет в настройках (иначе при правке они бы «потерялись»).
+  function fillLists(extraCat, extraWho) {
+    const cats = [...state.settings.categories]; if (extraCat && !cats.includes(extraCat)) cats.push(extraCat);
+    const who = [...state.settings.who]; if (extraWho && !who.includes(extraWho)) who.push(extraWho);
+    document.getElementById('category').innerHTML = cats.map((c) => `<option>${esc(c)}</option>`).join('');
+    document.getElementById('who').innerHTML = who.map((w) => `<option>${esc(w)}</option>`).join('');
+  }
+  // Категория нужна только для трат; у дохода и накопления её прячем.
+  const catField = document.getElementById('category').closest('label');
+  const syncCat = () => { catField.hidden = document.querySelector('input[name=type]:checked').value !== 'expense'; };
+  document.getElementById('type-seg').addEventListener('change', syncCat);
   function openAdd() {
     if (!state.settings.currency) { state.tab = 'settings'; render(); return; }
-    const cat = document.getElementById('category');
-    cat.innerHTML = state.settings.categories.map((c) => `<option>${esc(c)}</option>`).join('');
-    document.getElementById('who').innerHTML = state.settings.who.map((w) => `<option>${esc(w)}</option>`).join('');
+    editingId = null;
+    titleEl.textContent = 'Новая запись'; delBtn.hidden = true;
+    fillLists();
     document.getElementById('date').value = todayStr();
     amountEl.value = ''; errEl.hidden = true;
     document.querySelector('input[name=type][value=expense]').checked = true; // каждый раз начинаем с «Трата»
+    syncCat();
     dlg.showModal();
     amountEl.focus();
   }
+  // Открываем ту же форму, но уже заполненную данными записи.
+  function openEdit(id) {
+    const e = state.entries.find((x) => x.id === id);
+    if (!e) return;
+    editingId = id;
+    titleEl.textContent = 'Изменить запись'; delBtn.hidden = false;
+    fillLists(e.category, e.who);
+    document.getElementById('category').value = e.category;
+    document.getElementById('who').value = e.who;
+    document.getElementById('date').value = e.date;
+    amountEl.value = toInput(e.amount); errEl.hidden = true;
+    document.querySelector(`input[name=type][value=${e.type}]`).checked = true;
+    syncCat();
+    dlg.showModal();
+  }
   document.getElementById('add-btn').addEventListener('click', openAdd);
   document.getElementById('cancel-btn').addEventListener('click', () => dlg.close());
+  delBtn.addEventListener('click', async () => {
+    const e = state.entries.find((x) => x.id === editingId);
+    if (e && confirm(`Удалить запись «${e.category}» на ${money(e.amount).replace(/&nbsp;/g, ' ')}?`)) { await store.deleteEntry(e.id); dlg.close(); }
+  });
   document.getElementById('add-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const amount = parseAmount(amountEl.value);
@@ -250,11 +344,13 @@ export async function start(store) {
     const saveBtn = document.getElementById('save-btn');
     if (saveBtn.disabled) return; // защита от двойного нажатия
     saveBtn.disabled = true;
-    await store.addEntry({
+    const fields = {
       type: document.querySelector('input[name=type]:checked').value,
-      amount, category: document.getElementById('category').value,
+      amount, category: document.querySelector('input[name=type]:checked').value === 'expense' ? document.getElementById('category').value : TYPE_NAMES[document.querySelector('input[name=type]:checked').value],
       who: document.getElementById('who').value, date: document.getElementById('date').value || todayStr(),
-    });
+    };
+    if (editingId) await store.updateEntry(editingId, fields); // правим существующую запись
+    else await store.addEntry(fields);
     dlg.close();
     saveBtn.disabled = false;
   });

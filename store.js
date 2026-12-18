@@ -32,6 +32,12 @@ export function createLocalStore(storage = globalThis.localStorage) {
       save(data);
       return full;
     },
+    // Меняем часть полей записи (сумму, категорию…), остальное не трогаем.
+    async updateEntry(id, changes) {
+      const data = load();
+      data.entries = data.entries.map((e) => (e.id === id ? { ...e, ...changes, id: e.id, createdAt: e.createdAt } : e));
+      save(data);
+    },
     async deleteEntry(id) {
       const data = load();
       data.entries = data.entries.filter((e) => e.id !== id);
