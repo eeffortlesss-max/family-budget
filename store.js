@@ -27,7 +27,7 @@ export function createLocalStore(storage = globalThis.localStorage) {
   return {
     async addEntry(entry) {
       const data = load();
-      const full = { ...entry, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
+      const full = { ...entry, createdAt: Date.now(), id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
       data.entries.push(full);
       save(data);
       return full;

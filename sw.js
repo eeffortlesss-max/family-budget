@@ -1,24 +1,45 @@
 // sw.js — «сервис-воркер»: запоминает файлы приложения, чтобы оно открывалось без интернета.
-const CACHE = 'family-budget-v2';
+const CACHE = 'family-budget-v3';
 const FILES = ['./', './index.html', './style.css', './app.js', './logic.js', './store.js', './firebase-store.js', './firebase-config.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
+// Файлы Firebase заранее кладём в кэш, чтобы приложение открылось без сети даже в первый раз.
+const SDK = ['app', 'auth', 'firestore'].map((n) => `https://www.gstatic.com/firebasejs/10.14.1/firebase-${n}.js`);
 
-// При установке кладём все файлы в кэш.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    // 'reload' — берём свежие файлы мимо кэша браузера
+    await c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })));
+    // Если Google недоступен прямо сейчас — не страшно, закэшируются при первом использовании.
+    await Promise.all(SDK.map((u) => c.add(u).catch(() => {})));
+  })());
   self.skipWaiting();
 });
-// Убираем старые кэши.
+
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await self.clients.claim(); // сразу берём под контроль уже открытую страницу
+  })());
 });
-// Отдаём файл из кэша, а если его нет — идём в сеть. Запросы к Firebase (другие сайты) не трогаем.
+
 self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  const isFirebaseSdk = url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/');
-  if (url.origin !== location.origin && !isFirebaseSdk) return;
-  // Файлы Firebase SDK запоминаем при первом скачивании, чтобы без интернета тоже открывалось.
-  e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
-    if (isFirebaseSdk && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+  const isSdk = url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/');
+  if (url.origin !== location.origin && !isSdk) return; // остальное (сам Firebase) не трогаем
+
+  if (isSdk) {
+    // Файлы SDK не меняются (версия в адресе): сначала кэш, при первом скачивании запоминаем.
+    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+      return res;
+    })));
+    return;
+  }
+  // Свои файлы: сначала сеть (чтобы обновления подхватывались), если сети нет — из кэша.
+  e.respondWith(fetch(e.request).then((res) => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
     return res;
-  })));
+  }).catch(() => caches.match(e.request)));
 });

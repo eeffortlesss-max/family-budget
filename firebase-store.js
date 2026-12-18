@@ -27,7 +27,8 @@ export async function createFirebaseStore(config) {
   const app = initializeApp(config);
   const a = auth.getAuth(app);
   // Офлайн-кэш: записи без интернета копятся и отправляются позже.
-  const db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache() });
+  // Кэш с поддержкой нескольких вкладок (браузер + установленное приложение одновременно).
+  const db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
 
   let user = null; // { uid, email }
   let familyCode = null;
@@ -39,26 +40,39 @@ export async function createFirebaseStore(config) {
 
   // Ждём, пока Firebase сообщит, вошёл ли человек (при открытии приложения).
   await new Promise((resolve) => {
-    const off = auth.onAuthStateChanged(a, (u) => { user = u; off(); resolve(); });
+    const off = auth.onAuthStateChanged(a, (u) => { user = u; resolve(); setTimeout(() => off(), 0); });
   });
   if (user) await loadFamilyCode();
 
   async function loadFamilyCode() {
     const snap = await fs.getDoc(fs.doc(db, 'users', user.uid));
     familyCode = snap.exists() ? snap.data().familyCode : null;
-    if (familyCode) startWatching();
+    if (familyCode) await startWatching();
   }
 
   // Следим за записями и настройками семьи: любое изменение с любого телефона приходит сюда.
+  // Возвращает обещание, которое выполнится, когда пришли ПЕРВЫЕ данные (записи и настройки).
+  // Так приложение не покажет пустой экран и не затрёт настройки значениями по умолчанию.
   function startWatching() {
     stopWatching.forEach((f) => f());
     const entriesRef = fs.collection(db, 'families', familyCode, 'entries');
     const settingsRef = fs.doc(db, 'families', familyCode, 'meta', 'settings');
-    stopWatching = [
-      fs.onSnapshot(entriesRef, (snap) => { entries = snap.docs.map((d) => ({ ...d.data(), id: d.id })); notify(); }),
-      fs.onSnapshot(settingsRef, (snap) => { settings = { ...DEFAULT_SETTINGS, ...(snap.exists() ? snap.data() : {}) }; notify(); }),
-    ];
+    const got = { e: false, s: false };
+    return new Promise((resolve) => {
+      const check = () => { if (got.e && got.s) resolve(); };
+      stopWatching = [
+        fs.onSnapshot(entriesRef,
+          (snap) => { entries = snap.docs.map((d) => ({ ...d.data(), id: d.id })); got.e = true; notify(); check(); },
+          (err) => { console.error('entries:', err); got.e = true; check(); }),
+        fs.onSnapshot(settingsRef,
+          (snap) => { settings = { ...DEFAULT_SETTINGS, ...(snap.exists() ? snap.data() : {}) }; got.s = true; notify(); check(); },
+          (err) => { console.error('settings:', err); got.s = true; check(); }),
+      ];
+    });
   }
+  // Запись в облако НЕ ждём: без интернета Firestore подтверждает её только потом.
+  // Запись уже сразу видна на экране, а отправится сама, когда появится сеть.
+  const report = (err) => console.error('Не удалось отправить в облако:', err);
 
   return {
     // ----- вход и семья -----
@@ -69,28 +83,35 @@ export async function createFirebaseStore(config) {
     // Создать семью: возвращает код, который нужно сообщить второму человеку.
     async createFamily() {
       const code = makeCode();
-      await fs.setDoc(fs.doc(db, 'families', code), { members: [user.uid] });
-      await fs.setDoc(fs.doc(db, 'users', user.uid), { familyCode: code });
-      familyCode = code; startWatching();
+      // Один «пакет»: либо записалось всё, либо ничего (не будет семьи-сироты).
+      const batch = fs.writeBatch(db);
+      batch.set(fs.doc(db, 'families', code), { members: [user.uid] });
+      batch.set(fs.doc(db, 'users', user.uid), { familyCode: code });
+      await batch.commit();
+      familyCode = code; await startWatching();
       return code;
     },
     // Вступить в семью по коду.
     async joinFamily(code) {
       const clean = code.trim().toUpperCase();
-      await fs.updateDoc(fs.doc(db, 'families', clean), { members: fs.arrayUnion(user.uid) });
-      await fs.setDoc(fs.doc(db, 'users', user.uid), { familyCode: clean });
-      familyCode = clean; startWatching();
+      const batch = fs.writeBatch(db);
+      batch.update(fs.doc(db, 'families', clean), { members: fs.arrayUnion(user.uid) });
+      batch.set(fs.doc(db, 'users', user.uid), { familyCode: clean });
+      await batch.commit();
+      familyCode = clean; await startWatching();
     },
 
     // ----- те же методы, что у локального хранилища -----
     async addEntry(entry) {
-      const ref = await fs.addDoc(fs.collection(db, 'families', familyCode, 'entries'), entry);
-      return { ...entry, id: ref.id };
+      const ref = fs.doc(fs.collection(db, 'families', familyCode, 'entries')); // id создаётся сразу, без сети
+      const full = { ...entry, createdAt: Date.now() };
+      fs.setDoc(ref, full).catch(report);
+      return { ...full, id: ref.id };
     },
-    async deleteEntry(id) { await fs.deleteDoc(fs.doc(db, 'families', familyCode, 'entries', id)); },
+    async deleteEntry(id) { fs.deleteDoc(fs.doc(db, 'families', familyCode, 'entries', id)).catch(report); },
     async listEntries() { return entries; },
     async getSettings() { return settings; },
-    async saveSettings(s) { await fs.setDoc(fs.doc(db, 'families', familyCode, 'meta', 'settings'), s); },
+    async saveSettings(s) { settings = { ...DEFAULT_SETTINGS, ...s }; fs.setDoc(fs.doc(db, 'families', familyCode, 'meta', 'settings'), s).catch(report); notify(); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
 }

@@ -1,5 +1,5 @@
 // app.js — экраны и кнопки. Расчёты берём из logic.js, данные — из хранилища (store).
-import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress } from './logic.js';
+import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress, sortEntries } from './logic.js';
 import { createLocalStore } from './store.js';
 
 const TYPE_NAMES = { expense: 'Трата', income: 'Доход', saving: 'Накопление' };
@@ -17,7 +17,7 @@ export async function start(store) {
   const money = (cents) => {
     const n = cents / 100;
     const text = n.toLocaleString('ru-RU', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
-    return `${text} ${state.settings.currency || ''}`.trim();
+    return esc(`${text} ${state.settings.currency || ''}`.trim());
   };
   // Перевод «копеек» в текст для поля ввода: 125050 -> "1250,5"
   const toInput = (cents) => (cents ? String(cents / 100).replace('.', ',') : '');
@@ -44,6 +44,10 @@ export async function start(store) {
   async function reload() {
     state.entries = await store.listEntries();
     state.settings = await store.getSettings();
+    // Пока человек печатает в поле (лимит, цель, настройки), экран не перерисовываем,
+    // иначе набранный текст пропадёт, когда второй добавит запись. Данные уже обновлены.
+    const a = document.activeElement;
+    if (view.contains(a) && a.matches('input, select')) return;
     render();
   }
 
@@ -51,7 +55,7 @@ export async function start(store) {
   function homeScreen() {
     const t = monthTotals(state.entries, state.month);
     const sp = savingsProgress(state.entries, state.month, state.settings.goal);
-    const list = state.entries.filter((e) => e.date.startsWith(state.month)).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 10);
+    const list = sortEntries(state.entries.filter((e) => e.date.startsWith(state.month))).slice(0, 10);
     const rows = list.length
       ? list.map((e) => `
         <div class="entry">
@@ -116,6 +120,7 @@ export async function start(store) {
 
   function settingsScreen() {
     const s = state.settings;
+    const familyCode = store.currentUser?.()?.familyCode; // есть только в облачной версии
     const currencies = ['MDL', 'RUB', 'UAH', 'EUR', 'USD', 'RON'];
     return `<h1>Настройки</h1>
       <div class="card">
@@ -128,7 +133,9 @@ export async function start(store) {
         <label class="field">Категории (через запятую)
           <input id="set-cats" value="${esc(s.categories.join(', '))}"></label>
         <button id="save-settings">Сохранить настройки</button>
-      </div>`;
+      </div>
+      ${familyCode ? `<div class="card"><div class="muted">Код семьи (для второго человека)</div><div class="big" style="font-size:24px">${esc(familyCode)}</div>
+        <div class="row"><button class="secondary" id="copy-code">Скопировать код</button><button class="secondary" id="sign-out">Выйти</button></div></div>` : ''}`;
   }
 
   const screens = { home: homeScreen, budget: budgetScreen, savings: savingsScreen, summary: summaryScreen, settings: settingsScreen };
@@ -150,6 +157,8 @@ export async function start(store) {
       const e = state.entries.find((x) => x.id === el.dataset.del);
       if (e && confirm(`Удалить запись «${e.category}» на ${money(e.amount)}?`)) await store.deleteEntry(e.id);
     }
+    if (el.id === 'copy-code') { await navigator.clipboard?.writeText(store.currentUser().familyCode); el.textContent = 'Скопировано'; }
+    if (el.id === 'sign-out' && confirm('Выйти из аккаунта?')) { await store.signOut(); location.reload(); }
     if (el.id === 'save-settings') {
       const cur = document.getElementById('set-currency').value;
       if (!cur) { alert('Выберите валюту'); return; }
@@ -203,12 +212,16 @@ export async function start(store) {
     ev.preventDefault();
     const amount = parseAmount(amountEl.value);
     if (amount === null) { errEl.hidden = false; amountEl.focus(); return; }
+    const saveBtn = document.getElementById('save-btn');
+    if (saveBtn.disabled) return; // защита от двойного нажатия
+    saveBtn.disabled = true;
     await store.addEntry({
       type: document.querySelector('input[name=type]:checked').value,
       amount, category: document.getElementById('category').value,
       who: document.getElementById('who').value, date: document.getElementById('date').value || todayStr(),
     });
     dlg.close();
+    saveBtn.disabled = false;
   });
 
   store.subscribe(reload); // любое изменение данных — перерисовать экран
@@ -242,9 +255,10 @@ export function authScreen(store, root = document) {
         <label class="field">Пароль <input id="a-pass" type="password" autocomplete="current-password"></label>
         <div class="error" id="a-msg">${esc(message)}</div>
         <div class="row"><button class="secondary" id="a-up">Создать аккаунт</button><button id="a-in">Войти</button></div></div>`;
-      const go = (method) => async () => {
+      const go = (method) => async (ev) => {
+        const btn = ev.currentTarget; btn.disabled = true;
         try { await store[method](view.querySelector('#a-email').value.trim(), view.querySelector('#a-pass').value); next(); }
-        catch (e) { view.querySelector('#a-msg').textContent = friendly(e); }
+        catch (e) { view.querySelector('#a-msg').textContent = friendly(e); btn.disabled = false; }
       };
       view.querySelector('#a-in').onclick = go('signIn');
       view.querySelector('#a-up').onclick = go('signUp');
@@ -259,12 +273,16 @@ export function authScreen(store, root = document) {
         <div class="error" id="a-msg">${esc(message)}</div>
         <button id="a-join" style="width:100%">Вступить</button>`}</div>`;
       if (code) { view.querySelector('#a-done').onclick = finish; return; }
-      view.querySelector('#a-new').onclick = async () => {
-        try { showFamily('', await store.createFamily()); } catch (e) { view.querySelector('#a-msg').textContent = friendly(e); }
+      // Создание и вступление требуют интернета: кнопка блокируется, пока идёт запрос.
+      view.querySelector('#a-new').onclick = async (ev) => {
+        const btn = ev.currentTarget; btn.disabled = true; btn.textContent = 'Подождите…';
+        try { showFamily('', await store.createFamily()); }
+        catch (e) { btn.disabled = false; btn.textContent = 'Создать семью'; view.querySelector('#a-msg').textContent = friendly(e); }
       };
-      view.querySelector('#a-join').onclick = async () => {
+      view.querySelector('#a-join').onclick = async (ev) => {
+        const btn = ev.currentTarget; btn.disabled = true;
         try { await store.joinFamily(view.querySelector('#a-code-in').value); finish(); }
-        catch (e) { view.querySelector('#a-msg').textContent = friendly(e); }
+        catch (e) { btn.disabled = false; view.querySelector('#a-msg').textContent = friendly(e); }
       };
     }
     function next() { store.currentUser()?.familyCode ? finish() : showFamily(); }
@@ -288,15 +306,18 @@ async function boot() {
       await authScreen(store);
       return start(store);
     } catch (e) {
-      console.error('Облако недоступно, работаем локально:', e);
-      document.getElementById('tabs').hidden = false;
-      document.getElementById('add-btn').hidden = false;
+      // Не переключаемся молча на локальный режим: данные разъехались бы с партнёром.
+      console.error('Облако недоступно:', e);
+      document.getElementById('tabs').hidden = true;
+      document.getElementById('add-btn').hidden = true;
+      document.getElementById('view').innerHTML = `<h1>Облако недоступно</h1><div class="card">
+        <p>Не получилось подключиться. Проверьте интернет и попробуйте ещё раз. Ваши данные не потеряны.</p>
+        <button id="retry" style="width:100%">Повторить</button></div>`;
+      document.getElementById('retry').onclick = () => location.reload();
+      return;
     }
   }
   return start(createLocalStore());
 }
-
-// Регистрируем сервис-воркер (офлайн-режим и установка на экран).
-if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 
 if (typeof document !== 'undefined' && !globalThis.__NO_AUTOSTART__) boot();

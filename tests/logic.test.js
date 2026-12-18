@@ -40,3 +40,14 @@ test('savingsProgress: ratio не больше 1', () => {
   assert.equal(r.ratio, 1);
   assert.equal(r.onTrack, true);
 });
+
+import { sortEntries } from '../logic.js';
+test('sortEntries: новые даты сверху, в один день — позднее созданные выше, стабильно', () => {
+  const e = [
+    { id: 'a', date: '2026-12-05', createdAt: 1 },
+    { id: 'b', date: '2026-12-05', createdAt: 3 },
+    { id: 'c', date: '2026-12-06', createdAt: 0 },
+    { id: 'd', date: '2026-12-05' }, // старая запись без createdAt
+  ];
+  assert.deepEqual(sortEntries(e).map((x) => x.id), ['c', 'b', 'a', 'd']);
+});

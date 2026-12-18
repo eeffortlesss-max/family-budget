@@ -56,3 +56,11 @@ export function savingsProgress(entries, month, goal) {
   const ratio = target > 0 ? Math.min(saved / target, 1) : 0;
   return { saved, target, ratio, onTrack: target > 0 && saved >= target };
 }
+
+// Сортировка для списка «последние записи»: сначала новая дата, в один день — позже созданные выше.
+export function sortEntries(entries) {
+  return [...entries].sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
+}
