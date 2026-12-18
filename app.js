@@ -215,5 +215,8 @@ export async function start(store) {
   await reload();
 }
 
+// Регистрируем сервис-воркер (офлайн-режим и установка на экран).
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+
 // Запуск на локальном хранилище. Позже Task 5 подменит его облачным.
 if (typeof document !== 'undefined' && !globalThis.__NO_AUTOSTART__) start(createLocalStore());
