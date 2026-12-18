@@ -148,7 +148,7 @@ export function createFoodUI(ctx) {
     const todo = active.filter((l) => !l.checked);
     const bought = active.filter((l) => l.checked);
     const pct = t.count ? Math.round((t.done / t.count) * 100) : 0;
-    const diff = t.done ? ` <span class="${t.diff > 0 ? 'error' : ''}">(${t.diff > 0 ? '+' : t.diff < 0 ? '−' : ''}${money(Math.abs(t.diff))})</span>` : '';
+    const diff = t.done && t.diff !== 0 ? ` <span class="${t.diff > 0 ? 'error' : ''}">(${t.diff > 0 ? '+' : t.diff < 0 ? '−' : ''}${money(Math.abs(t.diff))})</span>` : '';
     const whoOpts = ctx.settings().who.map((w) => `<option ${w === who() ? 'selected' : ''}>${esc(w)}</option>`).join('');
     const head = `<div class="card">
       <div class="shop-head"><b>Куплено ${t.done} из ${t.count}</b><span class="muted">по плану ${money(t.plan)}</span></div>
@@ -218,7 +218,12 @@ export function createFoodUI(ctx) {
   function showSheet() {
     const prev = document.activeElement && sheetEl.contains(document.activeElement) ? document.activeElement : null;
     sheetEl.innerHTML = sheet.type === 'product' ? productSheet() : sheet.type === 'recipe' ? recipeSheet() : sheet.type === 'swap' ? swapSheet() : addSheet();
-    if (!dlg.open) dlg.showModal();
+    if (!dlg.open) {
+      dlg.showModal();
+      // Браузер сам ставит фокус на первое поле: на телефоне тогда сразу выскакивает клавиатура, а в списке замены
+      // первый вариант выглядит выбранным. Уводим фокус на невидимую метку: поле выбирается нажатием.
+      document.getElementById('food-top')?.focus({ preventScroll: true });
+    }
     // Фокус возвращаем туда, где он был (по id или по кнопке окна), чтобы с клавиатуры не терялось место
     if (prev) (prev.id ? document.getElementById(prev.id) : prev.dataset.sheet ? sheetEl.querySelector(`[data-sheet="${prev.dataset.sheet}"]`) : null)?.focus();
   }
@@ -253,7 +258,7 @@ export function createFoodUI(ctx) {
       <label class="field">Отходы, % (необязательно)<input id="f-waste" inputmode="numeric" value="${esc(d.waste)}" placeholder="например 15 для картошки"></label>
       <label class="field">Отдел магазина (необязательно)<input id="f-aisle" list="aisle-list" value="${esc(d.aisle)}"><datalist id="aisle-list">${AISLES.map((a) => `<option value="${a}">`).join('')}</datalist></label>
       ${errLine}
-      <div class="row"><button type="button" class="secondary" data-sheet="cancel">Отмена</button><button type="button" data-sheet="save-product">Сохранить</button></div>
+      <div class="row sticky-actions"><button type="button" class="secondary" data-sheet="cancel">Отмена</button><button type="button" data-sheet="save-product">Сохранить</button></div>
       ${sheet.id ? `<button type="button" class="danger" data-sheet="toggle-hide">${p?.hidden ? 'Показать в каталоге' : 'Скрыть из каталога'}</button><p class="muted center">Удалить продукт нельзя: он может быть в рецептах и в списке. Его можно скрыть.</p>` : ''}`;
   }
   async function saveProduct() {
@@ -316,7 +321,7 @@ export function createFoodUI(ctx) {
       <button type="button" class="secondary wide" data-sheet="add-ing">+ Ингредиент</button>
       <label class="field">Заметка (необязательно)<input id="f-note" value="${esc(d.note)}"></label>
       ${errLine}
-      <div class="row"><button type="button" class="secondary" data-sheet="cancel">Отмена</button><button type="button" data-sheet="save-recipe">Сохранить</button></div>
+      <div class="row sticky-actions"><button type="button" class="secondary" data-sheet="cancel">Отмена</button><button type="button" data-sheet="save-recipe">Сохранить</button></div>
       ${sheet.id ? `<button type="button" class="danger" data-sheet="toggle-hide">${r?.hidden ? 'Показать в каталоге' : 'Скрыть рецепт'}</button>` : ''}`;
   }
   async function saveRecipe() {
@@ -371,7 +376,7 @@ export function createFoodUI(ctx) {
     const span = run && run.to > run.from ? `Замена касается всех ${run.to - run.from + 1} дней этого ужина (с ${run.from} по ${run.to}).` : '';
     return `<h2>Заменить: ${SLOT_NAMES[sheet.slot].toLowerCase()}</h2>${span ? `<p class="muted">${span}</p>` : ''}
       <div class="picklist">${rows || '<p class="muted">Других рецептов нет. Добавьте их в «Каталоге».</p>'}</div>
-      <div class="row"><button type="button" class="secondary" data-sheet="cancel">Отмена</button></div>`;
+      <div class="row sticky-actions"><button type="button" class="secondary" data-sheet="cancel">Отмена</button></div>`;
   }
   async function pickRecipe(id) {
     const from = sheet.run ? sheet.run.from : sheet.n; const to = sheet.run ? sheet.run.to : sheet.n;
@@ -402,7 +407,7 @@ export function createFoodUI(ctx) {
     return `<h2>Добавить в список</h2>
       <div class="segbar small"><button type="button" class="${d.mode === 'catalog' ? 'on' : ''}" data-sheet="mode" data-v="catalog">Из каталога</button><button type="button" class="${d.mode === 'outside' ? 'on' : ''}" data-sheet="mode" data-v="outside">Вне каталога</button></div>
       ${d.mode === 'catalog' ? catalog : outside}${errLine}
-      <div class="row"><button type="button" class="secondary" data-sheet="cancel">Отмена</button><button type="button" data-sheet="save-add">Добавить</button></div>`;
+      <div class="row sticky-actions"><button type="button" class="secondary" data-sheet="cancel">Отмена</button><button type="button" data-sheet="save-add">Добавить</button></div>`;
   }
   // Количество из текста: упаковки и штуки — целые, на вес — килограммы (1,5 → 1500 г)
   function parseQty(kind, text) {

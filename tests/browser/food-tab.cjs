@@ -73,6 +73,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   const peas = s.entries.find((e) => e.id.endsWith('-p-peas'));
   ok(peas && peas.amount === 1540 && peas.type === 'expense' && peas.category === 'продукты', 'галочка создала трату «продукты» 15,40');
   ok(s.entries.length === 1, 'ровно одна трата');
+  ok(!/\(0/.test(await shopStats()) && !/\(0/.test(await text('main')), 'нулевая разница «(0 …)» не показывается');
   await p.click('[data-food=check][data-key=p-peas]'); // снять
   await p.waitForFunction(() => /Куплено 0 из 20/.test(document.querySelector('.shop-head').textContent));
   s = await store();
@@ -141,6 +142,26 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   s = await store();
   const days = s.meta['menu-' + new Date().toISOString().slice(0, 7)]?.days || Object.values(s.meta).find((m) => m.days)?.days;
   ok([1, 2, 3, 4].every((k) => days[k].dinner === 'd-plov'), 'ужин заменён на все дни серии 1–4');
+
+  console.log('Окна: фокус и кнопки на виду');
+  await p.setViewportSize({ width: 375, height: 560 }); // низкий экран: окно рецепта не помещается целиком
+  await p.click('[data-food=seg][data-v=catalog]');
+  await p.click('[data-food=cat][data-v=recipes]');
+  await p.click('[data-food=edit-recipe][data-id=d-pasta]');
+  await p.waitForSelector('.ing');
+  await p.waitForTimeout(400);
+  ok(await p.evaluate(() => document.activeElement.id === 'food-top'), 'окно открылось без выбранного поля (клавиатура не выскакивает)');
+  const box = await p.$eval('[data-sheet=save-recipe]', (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+  ok(box.top >= 0 && box.bottom <= 560, `«Сохранить» видна без прокрутки (низ кнопки ${Math.round(box.bottom)} из 560)`);
+  await p.click('[data-sheet=cancel]');
+  await p.click('[data-food=seg][data-v=today]');
+  await p.click('[data-food=swap][data-slot=breakfast]');
+  await p.waitForSelector('.picklist');
+  ok(await p.evaluate(() => document.activeElement.id === 'food-top'), 'в окне замены первый вариант не подсвечен');
+  await p.click('[data-sheet=cancel]');
+  await p.setViewportSize({ width: 375, height: 800 });
+  await p.click('[data-food=seg][data-v=catalog]');
+  await p.click('[data-food=cat][data-v=products]');
 
   console.log('Каталог');
   await p.click('[data-food=seg][data-v=catalog]');

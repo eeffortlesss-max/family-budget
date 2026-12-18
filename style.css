@@ -246,3 +246,8 @@ button.pick b { font-weight: 600; } button.pick span { font-size: 14px; }
   background: var(--text); color: var(--bg); padding: 8px 8px 8px 16px; border-radius: 16px; z-index: 20; box-shadow: var(--shadow); }
 .toast[hidden] { display: none; }
 .toast button { background: var(--bg); color: var(--text); min-height: 44px; padding: 8px 14px; }
+
+/* Окно «Продуктов»: фокус при открытии уходит на невидимую метку, а кнопки внизу остаются на виду при прокрутке */
+#food-top { display: block; height: 0; outline: none; }
+/* bottom минус нижний отступ окна: панель доходит до самого края, и из-под неё ничего не видно */
+.sticky-actions { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); background: var(--card); padding: 12px 0 calc(18px + env(safe-area-inset-bottom)); margin: 8px 0 calc(-18px - env(safe-area-inset-bottom)); z-index: 1; }
