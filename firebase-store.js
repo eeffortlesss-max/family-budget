@@ -53,7 +53,6 @@ export async function createFirebaseStore(config) {
   await new Promise((resolve) => {
     const off = auth.onAuthStateChanged(a, (u) => { user = u; resolve(); setTimeout(() => off(), 0); });
   });
-  if (user) await loadFamilyCode();
 
   // Код семьи запоминаем на телефоне: так приложение открывается сразу, не дожидаясь облака.
   const memoKey = () => `family-code-${user.uid}`;
@@ -97,6 +96,9 @@ export async function createFirebaseStore(config) {
   // Запись в облако НЕ ждём: без интернета Firestore подтверждает её только потом.
   // Запись уже сразу видна на экране, а отправится сама, когда появится сеть.
   const report = (err) => console.error('Не удалось отправить в облако:', err);
+
+  // Вызываем только теперь: к этому моменту все нужные функции и переменные уже объявлены.
+  if (user) await loadFamilyCode();
 
   return {
     // ----- вход и семья -----
