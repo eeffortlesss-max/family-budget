@@ -28,13 +28,13 @@ export async function createFirebaseStore(config) {
   const a = auth.getAuth(app);
   // Офлайн-кэш: записи без интернета копятся и отправляются позже.
   // Кэш с поддержкой нескольких вкладок (браузер + установленное приложение одновременно).
-  // Автоопределение «длинных запросов» помогает, когда Safari или сеть блокируют обычное соединение.
+  // «Длинные запросы» вместо WebSocket: на iPhone и в мобильных сетях это надёжнее и быстрее подключается.
   const db = fs.initializeFirestore(app, {
     localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }),
-    experimentalAutoDetectLongPolling: true,
+    experimentalForceLongPolling: true,
   });
   // Если облако не отвечает дольше ms миллисекунд — понятная ошибка вместо вечного ожидания.
-  const withTimeout = (promise, ms = 15000) => Promise.race([
+  const withTimeout = (promise, ms = 30000) => Promise.race([
     promise,
     new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'timeout' })), ms)),
   ]);
@@ -53,9 +53,21 @@ export async function createFirebaseStore(config) {
   });
   if (user) await loadFamilyCode();
 
+  // Код семьи запоминаем на телефоне: так приложение открывается сразу, не дожидаясь облака.
+  const memoKey = () => `family-code-${user.uid}`;
+  const remember = (code) => { try { localStorage.setItem(memoKey(), code); } catch (e) { /* не страшно */ } };
+  const recall = () => { try { return localStorage.getItem(memoKey()); } catch (e) { return null; } };
+
   async function loadFamilyCode() {
-    const snap = await withTimeout(fs.getDoc(fs.doc(db, 'users', user.uid)));
-    familyCode = snap.exists() ? snap.data().familyCode : null;
+    familyCode = recall();
+    if (!familyCode) {
+      // Первый вход на этом телефоне: спрашиваем облако (если не отвечает — смотрим в локальный кэш).
+      let snap;
+      try { snap = await withTimeout(fs.getDoc(fs.doc(db, 'users', user.uid))); }
+      catch (e) { snap = await fs.getDocFromCache(fs.doc(db, 'users', user.uid)).catch(() => { throw e; }); }
+      familyCode = snap.exists() ? snap.data().familyCode : null;
+      if (familyCode) remember(familyCode);
+    }
     if (familyCode) await startWatching();
   }
 
@@ -69,6 +81,7 @@ export async function createFirebaseStore(config) {
     const got = { e: false, s: false };
     return new Promise((resolve) => {
       const check = () => { if (got.e && got.s) resolve(); };
+      setTimeout(resolve, 8000); // не держим экран «Загрузка», данные дойдут позже сами
       stopWatching = [
         fs.onSnapshot(entriesRef,
           (snap) => { entries = snap.docs.map((d) => ({ ...d.data(), id: d.id })); got.e = true; notify(); check(); },
@@ -97,7 +110,7 @@ export async function createFirebaseStore(config) {
       batch.set(fs.doc(db, 'families', code), { members: [user.uid] });
       batch.set(fs.doc(db, 'users', user.uid), { familyCode: code });
       await withTimeout(batch.commit());
-      familyCode = code; await startWatching();
+      familyCode = code; remember(code); await startWatching();
       return code;
     },
     // Вступить в семью по коду.
@@ -107,7 +120,7 @@ export async function createFirebaseStore(config) {
       batch.update(fs.doc(db, 'families', clean), { members: fs.arrayUnion(user.uid) });
       batch.set(fs.doc(db, 'users', user.uid), { familyCode: clean });
       await withTimeout(batch.commit());
-      familyCode = clean; await startWatching();
+      familyCode = clean; remember(clean); await startWatching();
     },
 
     // ----- те же методы, что у локального хранилища -----
