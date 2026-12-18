@@ -237,7 +237,9 @@ export function authScreen(store, root = document) {
   const view = root.getElementById('view');
   root.getElementById('tabs').hidden = true;
   root.getElementById('add-btn').hidden = true;
-  const friendly = (err) => {
+  // Показываем понятную фразу и в скобках технический код: так проще найти причину.
+  const friendly = (err) => `${friendlyText(err)} [${String(err.code || err.message || 'неизвестно').slice(0, 80)}]`;
+  const friendlyText = (err) => {
     const c = String(err.code || err.message || '');
     if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Неверная почта или пароль.';
     if (c.includes('email-already-in-use')) return 'Эта почта уже зарегистрирована. Нажмите «Войти».';
