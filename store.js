@@ -47,6 +47,11 @@ export function createLocalStore(storage = globalThis.localStorage) {
     async listEntries() {
       return load().entries;
     },
+    // Все записи за всё время (для выгрузки). Здесь всё и так лежит в телефоне.
+    async listAllEntries() {
+      return load().entries;
+    },
+    setMonth() {}, // в облачной версии нужен, здесь данные и так все под рукой
     async getSettings() {
       return { ...DEFAULT_SETTINGS, ...load().settings };
     },

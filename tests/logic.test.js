@@ -68,3 +68,15 @@ test('bigGoalProgress: накопления за всё время и нужна
   assert.equal(r.ratio, 0.25);
   assert.equal(bigGoalProgress(entries, { target: 0 }).ratio, 0);
 });
+
+test('entriesToCsv: заголовок, сортировка по дате, запятая в сумме, кавычки', async () => {
+  const { entriesToCsv } = await import('../logic.js');
+  const csv = entriesToCsv([
+    { type: 'expense', amount: 150050, category: 'дом "А"', who: 'Я', date: '2026-12-05' },
+    { type: 'income', amount: 2000000, category: 'Доход', who: 'Я', date: '2026-12-01' },
+  ]);
+  const lines = csv.split('\r\n');
+  assert.equal(lines[0], 'Дата;Тип;Категория;Кто;Сумма');
+  assert.equal(lines[1], '"2026-12-01";"Доход";"Доход";"Я";"20000,00"');
+  assert.equal(lines[2], '"2026-12-05";"Трата";"дом ""А""";"Я";"1500,50"');
+});

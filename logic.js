@@ -80,3 +80,12 @@ export function bigGoalProgress(entries, goal, today = new Date()) {
   }
   return { target, saved, left, ratio: target > 0 ? Math.min(1, saved / target) : 0, done: target > 0 && saved >= target, monthsLeft, perMonth };
 }
+
+// Превращает записи в текст CSV для Excel / Google Таблиц (разделитель «;», сумма с запятой).
+const CSV_TYPES = { expense: 'Трата', income: 'Доход', saving: 'Накопление' };
+export function entriesToCsv(entries) {
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`; // кавычки внутри текста удваиваем
+  const rows = [...entries].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt || 0) - (b.createdAt || 0)));
+  const lines = rows.map((e) => [e.date, CSV_TYPES[e.type] || e.type, e.category, e.who, (e.amount / 100).toFixed(2).replace('.', ',')].map(cell).join(';'));
+  return ['Дата;Тип;Категория;Кто;Сумма', ...lines].join('\r\n');
+}

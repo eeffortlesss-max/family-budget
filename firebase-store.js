@@ -73,21 +73,51 @@ export async function createFirebaseStore(config) {
     if (familyCode) await startWatching();
   }
 
-  // Следим за записями и настройками семьи: любое изменение с любого телефона приходит сюда.
+  // ЭКОНОМИМ ЧТЕНИЯ. Раньше мы читали все записи за всё время при каждом открытии.
+  // Теперь следим только за двумя небольшими наборами:
+  //  1) записи выбранного месяца (для экранов «Главная», «Бюджет», «Итоги»);
+  //  2) все «накопления» за всё время (для большой цели; их мало).
+  // Оба запроса простые (одно поле), отдельные индексы в Firebase создавать не нужно.
+  const nowDate = new Date();
+  let watchedMonth = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}`; // 'ГГГГ-ММ'
+  let monthEntries = [];
+  let savingEntries = [];
+  let stopMonth = () => {};
+  const rebuild = () => {
+    const byId = new Map();
+    [...monthEntries, ...savingEntries].forEach((e) => byId.set(e.id, e));
+    entries = [...byId.values()];
+  };
+  const entriesRef = () => fs.collection(db, 'families', familyCode, 'entries');
+  const toList = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+
+  // Подписка на записи выбранного месяца. Дата хранится текстом «2026-12-05», поэтому границы — тоже текст.
+  function watchMonth(onFirst) {
+    stopMonth();
+    const q = fs.query(entriesRef(), fs.where('date', '>=', `${watchedMonth}-01`), fs.where('date', '<=', `${watchedMonth}-31`));
+    stopMonth = fs.onSnapshot(q,
+      (snap) => { monthEntries = toList(snap); rebuild(); notify(); onFirst?.(); },
+      (err) => { console.error('entries(month):', err); onFirst?.(); });
+  }
+
+  // Следим за данными семьи: любое изменение с любого телефона приходит сюда.
   // Возвращает обещание, которое выполнится, когда пришли ПЕРВЫЕ данные (записи и настройки).
   // Так приложение не покажет пустой экран и не затрёт настройки значениями по умолчанию.
   function startWatching() {
     stopWatching.forEach((f) => f());
-    const entriesRef = fs.collection(db, 'families', familyCode, 'entries');
+    stopMonth();
+    monthEntries = []; savingEntries = []; entries = [];
     const settingsRef = fs.doc(db, 'families', familyCode, 'meta', 'settings');
-    const got = { e: false, s: false };
+    const got = { m: false, a: false, s: false };
     return new Promise((resolve) => {
-      const check = () => { if (got.e && got.s) resolve(); };
+      const check = () => { if (got.m && got.a && got.s) resolve(); };
       setTimeout(resolve, 8000); // не держим экран «Загрузка», данные дойдут позже сами
+      watchMonth(() => { got.m = true; check(); });
       stopWatching = [
-        fs.onSnapshot(entriesRef,
-          (snap) => { entries = snap.docs.map((d) => ({ ...d.data(), id: d.id })); got.e = true; notify(); check(); },
-          (err) => { console.error('entries:', err); got.e = true; check(); }),
+        () => stopMonth(),
+        fs.onSnapshot(fs.query(entriesRef(), fs.where('type', '==', 'saving')),
+          (snap) => { savingEntries = toList(snap); rebuild(); got.a = true; notify(); check(); },
+          (err) => { console.error('entries(saving):', err); got.a = true; check(); }),
         fs.onSnapshot(settingsRef,
           (snap) => { settings = { ...DEFAULT_SETTINGS, ...(snap.exists() ? snap.data() : {}) }; got.s = true; notify(); check(); },
           (err) => { console.error('settings:', err); got.s = true; check(); }),
@@ -139,6 +169,10 @@ export async function createFirebaseStore(config) {
     async updateEntry(id, changes) { fs.setDoc(fs.doc(db, 'families', familyCode, 'entries', id), changes, { merge: true }).catch(report); },
     async deleteEntry(id) { fs.deleteDoc(fs.doc(db, 'families', familyCode, 'entries', id)).catch(report); },
     async listEntries() { return entries; },
+    // Выбрали другой месяц на экране — переключаем подписку на него.
+    setMonth(key) { if (key !== watchedMonth && familyCode) { watchedMonth = key; watchMonth(); } },
+    // Все записи за всё время: читаем один раз по кнопке «Выгрузить» (а не при каждом открытии).
+    async listAllEntries() { return toList(await withTimeout(fs.getDocs(entriesRef()))); },
     async getSettings() { return settings; },
     async saveSettings(s) { settings = { ...DEFAULT_SETTINGS, ...s }; fs.setDoc(fs.doc(db, 'families', familyCode, 'meta', 'settings'), s).catch(report); notify(); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },

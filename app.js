@@ -1,5 +1,5 @@
 // app.js — экраны и кнопки. Расчёты берём из logic.js, данные — из хранилища (store).
-import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress, sortEntries, bigGoalProgress } from './logic.js';
+import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress, sortEntries, bigGoalProgress, entriesToCsv } from './logic.js';
 import { createLocalStore } from './store.js';
 
 const TYPE_NAMES = { expense: 'Трата', income: 'Доход', saving: 'Накопление' };
@@ -248,6 +248,9 @@ export async function start(store) {
           <button class="design-opt ${design() === 'night' ? 'on' : ''}" data-design="night"><span class="sw sw-night"></span>Ночное</button>
         </div>
         <div class="muted">Выбор действует только на этом телефоне.</div></div>
+      <div class="card"><div class="muted">Резервная копия</div>
+        <p class="muted">Все записи за всё время в таблицу (файл CSV, открывается в Excel и Google Таблицах). Пригодится как своя копия данных.</p>
+        <button class="secondary" id="export-csv">Выгрузить данные</button></div>
       ${familyCode ? `<div class="card"><div class="muted">${icon('users', 16)} Код семьи (для второго человека)</div><div class="big code">${esc(familyCode)}</div>
         <div class="row"><button class="secondary" id="copy-code">Скопировать код</button><button class="secondary" id="sign-out">Выйти</button></div></div>` : ''}`;
   }
@@ -269,8 +272,9 @@ export async function start(store) {
     if (!el) return;
     if (el.dataset.design) { setDesign(el.dataset.design); render(); return; }
     if (el.hasAttribute('data-show-all')) { state.showAll = !state.showAll; render(); return; }
-    if (el.dataset.month) { state.month = shiftMonth(state.month, Number(el.dataset.month)); render(); }
+    if (el.dataset.month) { state.month = shiftMonth(state.month, Number(el.dataset.month)); store.setMonth?.(state.month); render(); }
     if (el.hasAttribute('data-open-add')) openAdd();
+    if (el.id === 'export-csv') { await exportCsv(el); return; }
     if (el.id === 'copy-code') { await navigator.clipboard?.writeText(store.currentUser().familyCode); el.textContent = 'Скопировано'; }
     if (el.id === 'sign-out' && confirm('Выйти из аккаунта?')) { await store.signOut(); location.reload(); }
     if (el.id === 'save-settings') {
@@ -293,6 +297,26 @@ export async function start(store) {
     }, 50);
   }
   view.addEventListener('focusout', refreshIfIdle);
+  // Выгрузка в файл. На телефоне открываем окно «Поделиться» (сохранить в «Файлы», отправить себе),
+  // а если оно недоступно — обычное скачивание.
+  async function exportCsv(btn) {
+    const label = btn.textContent; btn.disabled = true; btn.textContent = 'Готовим файл…';
+    try {
+      const all = store.listAllEntries ? await store.listAllEntries() : state.entries;
+      const csv = '\ufeff' + entriesToCsv(all); // \ufeff помогает Excel правильно понять русские буквы
+      const name = `budget-${todayStr()}.csv`;
+      const file = new File([csv], name, { type: 'text/csv' });
+      if (navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: name }); return; }
+        catch (err) { if (err.name === 'AbortError') return; /* иначе пробуем скачать */ }
+      }
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a'); a.href = url; a.download = name;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (err) { alert('Не получилось выгрузить данные. Проверьте интернет и повторите.'); }
+    finally { btn.disabled = false; btn.textContent = label; }
+  }
   // Запись можно открыть с клавиатуры (Enter / пробел).
   view.addEventListener('keydown', (ev) => {
     const row = ev.target.closest?.('[data-edit]');
