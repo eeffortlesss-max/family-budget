@@ -30,7 +30,9 @@ export async function createFirebaseStore(config) {
   // Кэш с поддержкой нескольких вкладок (браузер + установленное приложение одновременно).
   // «Длинные запросы» вместо WebSocket: на iPhone и в мобильных сетях это надёжнее и быстрее подключается.
   const db = fs.initializeFirestore(app, {
-    localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }),
+    // Кэш только в памяти: постоянный кэш (IndexedDB) в Safari и встроенных браузерах может зависать при повторном
+    // открытии. Надёжность важнее: без интернета запись не сохранится после закрытия вкладки.
+    localCache: fs.memoryLocalCache(),
     experimentalForceLongPolling: true,
   });
   // Если облако не отвечает дольше ms миллисекунд — понятная ошибка вместо вечного ожидания.
