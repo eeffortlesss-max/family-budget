@@ -1,5 +1,5 @@
 // sw.js — «сервис-воркер»: запоминает файлы приложения, чтобы оно открывалось без интернета.
-const CACHE = 'family-budget-v3';
+const CACHE = 'family-budget-v4';
 const FILES = ['./', './index.html', './style.css', './app.js', './logic.js', './store.js', './firebase-store.js', './firebase-config.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 // Файлы Firebase заранее кладём в кэш, чтобы приложение открылось без сети даже в первый раз.
 const SDK = ['app', 'auth', 'firestore'].map((n) => `https://www.gstatic.com/firebasejs/10.14.1/firebase-${n}.js`);
@@ -38,7 +38,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   // Свои файлы: сначала сеть (чтобы обновления подхватывались), если сети нет — из кэша.
-  e.respondWith(fetch(e.request).then((res) => {
+  // cache: 'no-cache' — браузер каждый раз спрашивает у сервера, не изменился ли файл (быстро, но без устаревшего кэша).
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
     return res;
   }).catch(() => caches.match(e.request)));
