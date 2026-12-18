@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Диагностика</title>
+<style>body{font:15px/1.4 system-ui;background:#121715;color:#e8efec;padding:12px}pre{white-space:pre-wrap;word-break:break-word}a{color:#4fb399}</style></head>
+<body>
+<h3>Диагностика облака</h3>
+<p>Подождите около минуты и пришлите скриншот всего экрана.</p>
+<pre id="out"></pre>
+<p><a href="?mode=force">Проверить с long polling</a> · <a href="?mode=auto">auto-detect</a> · <a href="?mode=default">по умолчанию</a></p>
+<script type="module">
+const out = document.getElementById('out');
+const t0 = Date.now();
+const log = (m) => { out.textContent += `[${((Date.now() - t0) / 1000).toFixed(1)}с] ${m}\n`; };
+const mode = new URLSearchParams(location.search).get('mode') || 'default';
+const withTimeout = (p, ms, name) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error(name + ': нет ответа за ' + ms / 1000 + ' с')), ms))]);
+window.addEventListener('error', (e) => log('ОШИБКА страницы: ' + (e.message || e.error)));
+window.addEventListener('unhandledrejection', (e) => log('ОШИБКА promise: ' + (e.reason?.code || e.reason?.message || e.reason)));
+log('Режим SDK: ' + mode + ' | браузер: ' + navigator.userAgent.slice(0, 90));
+const cfg = { apiKey: 'AIzaSyDdqZDjq-nevmSlyJnsJXH51bLiMjeKG-0', authDomain: 'family-budget-613cd.firebaseapp.com', projectId: 'family-budget-613cd', appId: '1:928748232381:web:35f9b8fa47e4180ffda1d4' };
+try {
+  const B = 'https://www.gstatic.com/firebasejs/10.14.1';
+  const [{ initializeApp }, auth, fs] = await withTimeout(Promise.all([import(B + '/firebase-app.js'), import(B + '/firebase-auth.js'), import(B + '/firebase-firestore.js')]), 20000, 'Загрузка файлов Firebase');
+  log('1. Файлы Firebase загружены: OK');
+  const app = initializeApp(cfg);
+  const a = auth.getAuth(app);
+  const user = await withTimeout(new Promise((res) => { const off = auth.onAuthStateChanged(a, (u) => { res(u); setTimeout(off, 0); }); }), 15000, 'Определение входа');
+  if (!user) { log('2. Вы не вошли в аккаунт на этом сайте (это нормально, если вход ещё не делали).'); }
+  else {
+    log('2. Вход выполнен: OK (' + user.email + ')');
+    const token = await user.getIdToken();
+    log('3. Токен получен: OK');
+    // Проверка обычными запросами (без постоянного соединения)
+    try {
+      const t = Date.now();
+      const r = await withTimeout(fetch(`https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents/users/${user.uid}`, { headers: { Authorization: 'Bearer ' + token } }), 20000, 'Обычный запрос');
+      const j = await r.json();
+      log(`4. Обычный запрос (REST) к базе: HTTP ${r.status} за ${Date.now() - t} мс; семья: ${j.fields?.familyCode?.stringValue || j.error?.message || 'нет'}`);
+    } catch (e) { log('4. Обычный запрос (REST) к базе: ОШИБКА ' + e.message); }
+    // Проверка через SDK
+    try {
+      const opts = { localCache: fs.memoryLocalCache() };
+      if (mode === 'force') opts.experimentalForceLongPolling = true;
+      if (mode === 'auto') opts.experimentalAutoDetectLongPolling = true;
+      const db = fs.initializeFirestore(app, opts);
+      const t = Date.now();
+      const snap = await withTimeout(fs.getDoc(fs.doc(db, 'users', user.uid)), 25000, 'Запрос через SDK');
+      log(`5. Запрос через SDK (${mode}): OK за ${Date.now() - t} мс; семья: ${snap.exists() ? snap.data().familyCode : 'нет'}`);
+    } catch (e) { log('5. Запрос через SDK (' + mode + '): ОШИБКА ' + (e.code || e.message)); }
+  }
+} catch (e) { log('СБОЙ: ' + (e.code || e.message)); }
+log('Готово.');
+</script></body></html>
