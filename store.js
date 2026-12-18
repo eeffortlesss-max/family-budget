@@ -1,0 +1,57 @@
+// store.js — хранилище данных. Сейчас всё лежит в телефоне (localStorage).
+// Позже файл firebase-store.js даст такой же набор методов, но с общим облаком.
+
+const KEY = 'family-budget-v1';
+
+const DEFAULT_SETTINGS = {
+  currency: null, // выбирается при первом запуске
+  limits: {}, // лимиты по категориям в копейках
+  goal: { monthlyAmount: 0 }, // сколько откладываем в месяц
+  who: ['Я', 'Вторая половинка'],
+  categories: ['продукты', 'транспорт', 'кафе', 'дом', 'дети', 'здоровье', 'другое'],
+};
+
+export function createLocalStore(storage = globalThis.localStorage) {
+  const listeners = new Set();
+
+  // Читаем всё из хранилища; если пусто — начинаем с чистого листа.
+  function load() {
+    const raw = storage.getItem(KEY);
+    return raw ? JSON.parse(raw) : { entries: [], settings: DEFAULT_SETTINGS };
+  }
+  function save(data) {
+    storage.setItem(KEY, JSON.stringify(data));
+    listeners.forEach((fn) => fn()); // сообщаем экранам, что данные изменились
+  }
+
+  return {
+    async addEntry(entry) {
+      const data = load();
+      const full = { ...entry, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
+      data.entries.push(full);
+      save(data);
+      return full;
+    },
+    async deleteEntry(id) {
+      const data = load();
+      data.entries = data.entries.filter((e) => e.id !== id);
+      save(data);
+    },
+    async listEntries() {
+      return load().entries;
+    },
+    async getSettings() {
+      return { ...DEFAULT_SETTINGS, ...load().settings };
+    },
+    async saveSettings(settings) {
+      const data = load();
+      data.settings = settings;
+      save(data);
+    },
+    // Подписка на изменения. Возвращает функцию «отписаться».
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+}
