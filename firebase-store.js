@@ -1,5 +1,7 @@
 // firebase-store.js — общее облачное хранилище на двоих. Методы те же, что у createLocalStore,
 // плюс вход по почте и код семьи. Файлы Firebase подгружаются с серверов Google.
+import { deepMerge, createPendingQueue } from './food-data.js';
+
 const V = '10.14.1';
 const BASE = `https://www.gstatic.com/firebasejs/${V}`;
 
@@ -100,6 +102,35 @@ export async function createFirebaseStore(config) {
       (err) => { console.error('entries(month):', err); onFirst?.(); });
   }
 
+  // ----- «Продукты»: документы meta/products, meta/recipes, meta/menu-ГГГГ-ММ -----
+  // Все три живут в одной папке meta (правила Firebase менять не нужно).
+  // Копия последних данных лежит в localStorage: экран открывается сразу, даже без сети.
+  let metaDocs = {}; // id документа → данные
+  let stopMeta = {}; // id документа → функция «отписаться»
+  let pending = null; // очередь записей, не подтверждённых облаком
+  const metaRef = (id) => fs.doc(db, 'families', familyCode, 'meta', id);
+  const cacheKey = () => `food-cache-${familyCode}`;
+  const saveMetaCache = () => { try { localStorage.setItem(cacheKey(), JSON.stringify(metaDocs)); } catch (e) { /* не страшно */ } };
+  const stopFood = () => { Object.values(stopMeta).forEach((f) => f()); stopMeta = {}; };
+  const menuId = () => `menu-${watchedMonth}`;
+  function watchMeta(id) {
+    if (stopMeta[id]) return; // уже следим
+    stopMeta[id] = fs.onSnapshot(metaRef(id),
+      (snap) => { metaDocs[id] = snap.exists() ? snap.data() : {}; saveMetaCache(); notify(); },
+      (err) => console.error(`meta(${id}):`, err));
+  }
+  // Начинаем следить за каталогом, рецептами и меню текущего месяца
+  function startFood() {
+    stopFood();
+    try { metaDocs = JSON.parse(localStorage.getItem(cacheKey())) || {}; } catch (e) { metaDocs = {}; }
+    pending = createPendingQueue(localStorage, `food-pending-${familyCode}`);
+    ['products', 'recipes', menuId()].forEach(watchMeta);
+    // Не дошедшее до облака с прошлого раза (например, отметки в магазине без сети) отправляем снова
+    for (const job of pending.list()) {
+      fs.setDoc(metaRef(job.id), job.changes, { merge: true }).then(() => pending.done(job.qid)).catch(report);
+    }
+  }
+
   // Следим за данными семьи: любое изменение с любого телефона приходит сюда.
   // Возвращает обещание, которое выполнится, когда пришли ПЕРВЫЕ данные (записи и настройки).
   // Так приложение не покажет пустой экран и не затрёт настройки значениями по умолчанию.
@@ -107,6 +138,7 @@ export async function createFirebaseStore(config) {
     stopWatching.forEach((f) => f());
     stopMonth();
     monthEntries = []; savingEntries = []; entries = [];
+    startFood(); // каталог, рецепты и меню «Продуктов»
     const settingsRef = fs.doc(db, 'families', familyCode, 'meta', 'settings');
     const got = { m: false, a: false, s: false };
     return new Promise((resolve) => {
@@ -136,7 +168,7 @@ export async function createFirebaseStore(config) {
     currentUser: () => (user ? { email: user.email, familyCode } : null),
     async signUp(email, password) { user = (await auth.createUserWithEmailAndPassword(a, email, password)).user; familyCode = null; },
     async signIn(email, password) { user = (await auth.signInWithEmailAndPassword(a, email, password)).user; await loadFamilyCode(); },
-    async signOut() { stopWatching.forEach((f) => f()); await auth.signOut(a); user = null; familyCode = null; },
+    async signOut() { stopWatching.forEach((f) => f()); stopFood(); await auth.signOut(a); user = null; familyCode = null; },
     // Создать семью: возвращает код, который нужно сообщить второму человеку.
     async createFamily() {
       const code = makeCode();
@@ -170,11 +202,30 @@ export async function createFirebaseStore(config) {
     async deleteEntry(id) { fs.deleteDoc(fs.doc(db, 'families', familyCode, 'entries', id)).catch(report); },
     async listEntries() { return entries; },
     // Выбрали другой месяц на экране — переключаем подписку на него.
-    setMonth(key) { if (key !== watchedMonth && familyCode) { watchedMonth = key; watchMonth(); } },
+    setMonth(key) {
+      if (key !== watchedMonth && familyCode) {
+        const old = menuId();
+        watchedMonth = key; watchMonth();
+        stopMeta[old]?.(); delete stopMeta[old]; // меню прошлого месяца больше не нужно
+        watchMeta(menuId()); // меню выбранного месяца
+      }
+    },
     // Все записи за всё время: читаем один раз по кнопке «Выгрузить» (а не при каждом открытии).
     async listAllEntries() { return toList(await withTimeout(fs.getDocs(entriesRef()))); },
     async getSettings() { return settings; },
     async saveSettings(s) { settings = { ...DEFAULT_SETTINGS, ...s }; fs.setDoc(fs.doc(db, 'families', familyCode, 'meta', 'settings'), s).catch(report); notify(); },
+    // ----- «Продукты» -----
+    // Документ целиком (пустой {}, если ещё нет). Возвращаем копию, чтобы её случайно не испортили.
+    async getMeta(id) { return JSON.parse(JSON.stringify(metaDocs[id] ?? {})); },
+    // Дописать часть полей документа. Отдельные поля (merge), поэтому два телефона не затирают друг друга.
+    // На экране видно сразу; если сети нет, запись лежит в очереди и уйдёт позже (в том числе после перезапуска).
+    async patchMeta(id, changes) {
+      const clean = JSON.parse(JSON.stringify(changes)); // Firestore не принимает undefined
+      metaDocs[id] = deepMerge(metaDocs[id], clean);
+      saveMetaCache(); notify();
+      const qid = pending.add({ id, changes: clean });
+      fs.setDoc(metaRef(id), clean, { merge: true }).then(() => pending.done(qid)).catch(report);
+    },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
 }

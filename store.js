@@ -1,6 +1,8 @@
 // store.js — хранилище данных. Сейчас всё лежит в телефоне (localStorage).
 // Позже файл firebase-store.js даст такой же набор методов, но с общим облаком.
 
+import { deepMerge } from './food-data.js';
+
 const KEY = 'family-budget-v1';
 
 const DEFAULT_SETTINGS = {
@@ -18,7 +20,7 @@ export function createLocalStore(storage = globalThis.localStorage) {
   // Читаем всё из хранилища; если пусто — начинаем с чистого листа.
   function load() {
     const raw = storage.getItem(KEY);
-    return raw ? JSON.parse(raw) : { entries: [], settings: DEFAULT_SETTINGS };
+    return raw ? JSON.parse(raw) : { entries: [], settings: DEFAULT_SETTINGS, meta: {} };
   }
   function save(data) {
     storage.setItem(KEY, JSON.stringify(data));
@@ -58,6 +60,18 @@ export function createLocalStore(storage = globalThis.localStorage) {
     async saveSettings(settings) {
       const data = load();
       data.settings = settings;
+      save(data);
+    },
+    // ----- «Продукты»: документы products, recipes, menu-ГГГГ-ММ (в облаке это папка meta) -----
+    // Вернуть документ целиком (пустой {}, если ещё нет). Это копия: править её напрямую нельзя.
+    async getMeta(id) {
+      return JSON.parse(JSON.stringify(load().meta?.[id] ?? {}));
+    },
+    // Дописать часть полей документа, остальное не трогаем (как merge в облаке).
+    async patchMeta(id, changes) {
+      const data = load();
+      data.meta = data.meta || {}; // у старых данных этого раздела ещё нет
+      data.meta[id] = deepMerge(data.meta[id], JSON.parse(JSON.stringify(changes)));
       save(data);
     },
     // Подписка на изменения. Возвращает функцию «отписаться».

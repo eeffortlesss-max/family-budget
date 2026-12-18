@@ -161,3 +161,27 @@ export function planDiff(lines) {
 export function perDayKop(totalKop, days) {
   return days > 0 ? Math.round(totalKop / days) : 0;
 }
+
+// Сколько каждого продукта уйдёт по меню (чистый вес/объём/штуки, без отходов).
+// days = { '1': { breakfast: 'id рецепта', dinner: 'id рецепта' }, ... }
+// recipes = { id: { type: 'cook' | 'day', ingredients: [{ productId, amount }] } }
+// 'cook' — готовится один раз на подряд идущие дни (суп на 4 дня): считаем один раз на серию.
+// 'day'  — считаем на каждый день (завтрак).
+// Возвращает { productId: количество }.
+export function menuUsage(days, recipes) {
+  const used = {};
+  const numbers = Object.keys(days).map(Number).sort((a, b) => a - b);
+  for (const slot of ['breakfast', 'dinner']) {
+    let prev = null; // что было накануне в этом приёме пищи
+    for (const n of numbers) {
+      const id = days[String(n)]?.[slot];
+      const recipe = id ? recipes[id] : null;
+      const newRun = id !== prev; // начало новой серии одинаковых блюд
+      if (recipe && (recipe.type !== 'cook' || newRun)) {
+        for (const ing of recipe.ingredients) used[ing.productId] = (used[ing.productId] || 0) + ing.amount;
+      }
+      prev = id || null;
+    }
+  }
+  return used;
+}
