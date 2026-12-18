@@ -28,7 +28,16 @@ export async function createFirebaseStore(config) {
   const a = auth.getAuth(app);
   // Офлайн-кэш: записи без интернета копятся и отправляются позже.
   // Кэш с поддержкой нескольких вкладок (браузер + установленное приложение одновременно).
-  const db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
+  // Автоопределение «длинных запросов» помогает, когда Safari или сеть блокируют обычное соединение.
+  const db = fs.initializeFirestore(app, {
+    localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }),
+    experimentalAutoDetectLongPolling: true,
+  });
+  // Если облако не отвечает дольше ms миллисекунд — понятная ошибка вместо вечного ожидания.
+  const withTimeout = (promise, ms = 15000) => Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'timeout' })), ms)),
+  ]);
 
   let user = null; // { uid, email }
   let familyCode = null;
@@ -45,7 +54,7 @@ export async function createFirebaseStore(config) {
   if (user) await loadFamilyCode();
 
   async function loadFamilyCode() {
-    const snap = await fs.getDoc(fs.doc(db, 'users', user.uid));
+    const snap = await withTimeout(fs.getDoc(fs.doc(db, 'users', user.uid)));
     familyCode = snap.exists() ? snap.data().familyCode : null;
     if (familyCode) await startWatching();
   }
@@ -87,7 +96,7 @@ export async function createFirebaseStore(config) {
       const batch = fs.writeBatch(db);
       batch.set(fs.doc(db, 'families', code), { members: [user.uid] });
       batch.set(fs.doc(db, 'users', user.uid), { familyCode: code });
-      await batch.commit();
+      await withTimeout(batch.commit());
       familyCode = code; await startWatching();
       return code;
     },
@@ -97,7 +106,7 @@ export async function createFirebaseStore(config) {
       const batch = fs.writeBatch(db);
       batch.update(fs.doc(db, 'families', clean), { members: fs.arrayUnion(user.uid) });
       batch.set(fs.doc(db, 'users', user.uid), { familyCode: clean });
-      await batch.commit();
+      await withTimeout(batch.commit());
       familyCode = clean; await startWatching();
     },
 

@@ -246,7 +246,7 @@ export function authScreen(store, root = document) {
     if (c.includes('weak-password')) return 'Пароль слишком короткий (минимум 6 символов).';
     if (c.includes('invalid-email')) return 'Проверьте адрес почты.';
     if (c.includes('permission-denied') || c.includes('not-found')) return 'Такой семьи нет или в ней уже двое. Проверьте код.';
-    if (c.includes('network')) return 'Нет интернета. Попробуйте ещё раз.';
+    if (c.includes('network') || c.includes('timeout') || c.includes('unavailable')) return 'Нет связи с облаком. Проверьте интернет и попробуйте ещё раз.';
     return 'Не получилось. Попробуйте ещё раз.';
   };
 
@@ -299,9 +299,22 @@ export function authScreen(store, root = document) {
 
 // ---------- Запуск ----------
 // Если в firebase-config.js заполнены настройки — работаем через облако, иначе локально.
+// Показывает любую неожиданную ошибку красной плашкой сверху (чтобы не было пустого экрана).
+function showFatal(err) {
+  const d = document.createElement('div');
+  d.textContent = `Ошибка: ${String(err?.code || err?.message || err).slice(0, 160)}`;
+  d.style.cssText = 'position:fixed;top:0;left:0;right:0;padding:12px;background:#c0392b;color:#fff;z-index:99;font-size:14px';
+  document.body.append(d);
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', (e) => showFatal(e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => showFatal(e.reason));
+}
+
 async function boot() {
   const { firebaseConfig } = await import('./firebase-config.js');
   if (firebaseConfig && firebaseConfig.apiKey) {
+    document.getElementById('view').innerHTML = '<div class="empty muted">Загрузка…</div>';
     try {
       const { createFirebaseStore } = await import('./firebase-store.js');
       const store = await createFirebaseStore(firebaseConfig);
@@ -310,10 +323,12 @@ async function boot() {
     } catch (e) {
       // Не переключаемся молча на локальный режим: данные разъехались бы с партнёром.
       console.error('Облако недоступно:', e);
+      const reason = String(e?.code || e?.message || e).slice(0, 120);
       document.getElementById('tabs').hidden = true;
       document.getElementById('add-btn').hidden = true;
       document.getElementById('view').innerHTML = `<h1>Облако недоступно</h1><div class="card">
         <p>Не получилось подключиться. Проверьте интернет и попробуйте ещё раз. Ваши данные не потеряны.</p>
+        <p class="muted">Код: ${esc(reason)}</p>
         <button id="retry" style="width:100%">Повторить</button></div>`;
       document.getElementById('retry').onclick = () => location.reload();
       return;
