@@ -1,6 +1,6 @@
 // sw.js — «сервис-воркер»: запоминает файлы приложения, чтобы оно открывалось без интернета.
-const CACHE = 'family-budget-v1';
-const FILES = ['./', './index.html', './style.css', './app.js', './logic.js', './store.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'family-budget-v2';
+const FILES = ['./', './index.html', './style.css', './app.js', './logic.js', './store.js', './firebase-store.js', './firebase-config.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 
 // При установке кладём все файлы в кэш.
 self.addEventListener('install', (e) => {
@@ -13,6 +13,12 @@ self.addEventListener('activate', (e) => {
 });
 // Отдаём файл из кэша, а если его нет — идём в сеть. Запросы к Firebase (другие сайты) не трогаем.
 self.addEventListener('fetch', (e) => {
-  if (new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
+  const url = new URL(e.request.url);
+  const isFirebaseSdk = url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/');
+  if (url.origin !== location.origin && !isFirebaseSdk) return;
+  // Файлы Firebase SDK запоминаем при первом скачивании, чтобы без интернета тоже открывалось.
+  e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
+    if (isFirebaseSdk && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+    return res;
+  })));
 });

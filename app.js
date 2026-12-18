@@ -218,5 +218,85 @@ export async function start(store) {
 // Регистрируем сервис-воркер (офлайн-режим и установка на экран).
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 
-// Запуск на локальном хранилище. Позже Task 5 подменит его облачным.
-if (typeof document !== 'undefined' && !globalThis.__NO_AUTOSTART__) start(createLocalStore());
+// ---------- Вход и семья (только для облачного хранилища) ----------
+// Рисует экран входа и ждёт, пока человек войдёт и попадёт в семью.
+export function authScreen(store, root = document) {
+  const view = root.getElementById('view');
+  root.getElementById('tabs').hidden = true;
+  root.getElementById('add-btn').hidden = true;
+  const friendly = (err) => {
+    const c = String(err.code || err.message || '');
+    if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Неверная почта или пароль.';
+    if (c.includes('email-already-in-use')) return 'Эта почта уже зарегистрирована. Нажмите «Войти».';
+    if (c.includes('weak-password')) return 'Пароль слишком короткий (минимум 6 символов).';
+    if (c.includes('invalid-email')) return 'Проверьте адрес почты.';
+    if (c.includes('permission-denied') || c.includes('not-found')) return 'Такой семьи нет или в ней уже двое. Проверьте код.';
+    if (c.includes('network')) return 'Нет интернета. Попробуйте ещё раз.';
+    return 'Не получилось. Попробуйте ещё раз.';
+  };
+
+  return new Promise((resolve) => {
+    function showLogin(message = '') {
+      view.innerHTML = `<h1>Вход</h1><div class="card">
+        <label class="field">Почта <input id="a-email" type="email" autocomplete="email"></label>
+        <label class="field">Пароль <input id="a-pass" type="password" autocomplete="current-password"></label>
+        <div class="error" id="a-msg">${esc(message)}</div>
+        <div class="row"><button class="secondary" id="a-up">Создать аккаунт</button><button id="a-in">Войти</button></div></div>`;
+      const go = (method) => async () => {
+        try { await store[method](view.querySelector('#a-email').value.trim(), view.querySelector('#a-pass').value); next(); }
+        catch (e) { view.querySelector('#a-msg').textContent = friendly(e); }
+      };
+      view.querySelector('#a-in').onclick = go('signIn');
+      view.querySelector('#a-up').onclick = go('signUp');
+    }
+    function showFamily(message = '', code = '') {
+      view.innerHTML = `<h1>Ваша семья</h1><div class="card">
+        ${code ? `<div class="muted">Код семьи — отправьте его второму человеку:</div><div class="big" id="a-code">${esc(code)}</div>
+          <div class="row"><button id="a-done">Продолжить</button></div>` : `
+        <button id="a-new" style="width:100%">Создать семью</button>
+        <h2>Или вступить по коду</h2>
+        <label class="field">Код семьи <input id="a-code-in" autocapitalize="characters" autocomplete="off"></label>
+        <div class="error" id="a-msg">${esc(message)}</div>
+        <button id="a-join" style="width:100%">Вступить</button>`}</div>`;
+      if (code) { view.querySelector('#a-done').onclick = finish; return; }
+      view.querySelector('#a-new').onclick = async () => {
+        try { showFamily('', await store.createFamily()); } catch (e) { view.querySelector('#a-msg').textContent = friendly(e); }
+      };
+      view.querySelector('#a-join').onclick = async () => {
+        try { await store.joinFamily(view.querySelector('#a-code-in').value); finish(); }
+        catch (e) { view.querySelector('#a-msg').textContent = friendly(e); }
+      };
+    }
+    function next() { store.currentUser()?.familyCode ? finish() : showFamily(); }
+    function finish() {
+      root.getElementById('tabs').hidden = false;
+      root.getElementById('add-btn').hidden = false;
+      resolve();
+    }
+    store.currentUser() ? next() : showLogin();
+  });
+}
+
+// ---------- Запуск ----------
+// Если в firebase-config.js заполнены настройки — работаем через облако, иначе локально.
+async function boot() {
+  const { firebaseConfig } = await import('./firebase-config.js');
+  if (firebaseConfig && firebaseConfig.apiKey) {
+    try {
+      const { createFirebaseStore } = await import('./firebase-store.js');
+      const store = await createFirebaseStore(firebaseConfig);
+      await authScreen(store);
+      return start(store);
+    } catch (e) {
+      console.error('Облако недоступно, работаем локально:', e);
+      document.getElementById('tabs').hidden = false;
+      document.getElementById('add-btn').hidden = false;
+    }
+  }
+  return start(createLocalStore());
+}
+
+// Регистрируем сервис-воркер (офлайн-режим и установка на экран).
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+
+if (typeof document !== 'undefined' && !globalThis.__NO_AUTOSTART__) boot();
