@@ -89,3 +89,75 @@ export function entriesToCsv(entries) {
   const lines = rows.map((e) => [e.date, CSV_TYPES[e.type] || e.type, e.category, e.who, (e.amount / 100).toFixed(2).replace('.', ',')].map(cell).join(';'));
   return ['Дата;Тип;Категория;Кто;Сумма', ...lines].join('\r\n');
 }
+
+// ===================== Вкладка «Продукты» =====================
+// Правила: деньги — целые копейки; количества — целые числа:
+// граммы, миллилитры или штуки (кг и л заранее умножаем на 1000).
+
+// Цена весового товара за нужные граммы. pricePerKgKop — копейки за 1 кг.
+// +500 перед делением на 1000 = округление до ближайшей копейки.
+// Для колбас цена хранится за УПАКОВКУ — их через эту функцию не считаем.
+export function weightLineKop(pricePerKgKop, grams) {
+  return Math.floor((pricePerKgKop * grams + 500) / 1000);
+}
+
+// Сколько упаковок нужно купить. need и packSize — в одних единицах (г, мл, шт).
+// stock — остаток с прошлого месяца: он вычитается из потребности.
+// Если нужно 0 (или остатка хватает) — 0 упаковок.
+export function packsNeeded(need, packSize, stock = 0) {
+  const toBuy = Math.max(0, need - stock);
+  if (toBuy === 0 || packSize <= 0) return 0;
+  return Math.ceil(toBuy / packSize);
+}
+
+// Сколько продукта нужно купить с учётом отходов (очистки).
+// netGrams — вес «чистого» продукта по рецепту, wastePct — отходы в процентах.
+// Округляем вверх. Пример: 14200 г нетто и 15% отходов → 16706 г.
+export function grossNeed(netGrams, wastePct = 0) {
+  if (wastePct <= 0) return netGrams;
+  if (wastePct >= 100) return netGrams; // защита от деления на ноль
+  return Math.ceil((netGrams * 100) / (100 - wastePct));
+}
+
+// Остаток = было (остаток прошлого месяца + куплено) − израсходовано.
+// Минус значит «не хватает».
+export function stockLeft(bought, used, previousStock = 0) {
+  return previousStock + bought - used;
+}
+
+// Состояние остатка для цвета:
+//  'short' — не хватает (красный), 'tight' — впритык (меньше 5% от купленного), 'ok' — всё хорошо.
+export function stockState(left, bought) {
+  if (left < 0) return 'short';
+  if (left * 20 < bought) return 'tight'; // left < 5% от bought (без дробей)
+  return 'ok';
+}
+
+// Стоимость одной позиции списка в копейках. item = { kind, price, qty }:
+//  kind 'pack'   — price за упаковку, qty = число упаковок
+//  kind 'piece'  — price за штуку,    qty = число штук
+//  kind 'weight' — price за кг,       qty = граммы
+export function lineKop(item) {
+  if (item.kind === 'weight') return weightLineKop(item.price, item.qty);
+  return item.price * item.qty;
+}
+
+// Плановая сумма списка: у каждой позиции есть planKop.
+export function planTotal(lines) {
+  return lines.reduce((sum, l) => sum + l.planKop, 0);
+}
+
+// Фактическая сумма: если по чеку цена известна (factKop) — берём её, иначе плановую.
+export function factTotal(lines) {
+  return lines.reduce((sum, l) => sum + (l.factKop ?? l.planKop), 0);
+}
+
+// Разница «факт − план». Плюс = потратили больше плана.
+export function planDiff(lines) {
+  return factTotal(lines) - planTotal(lines);
+}
+
+// Расход в день в копейках, округлённый до копейки.
+export function perDayKop(totalKop, days) {
+  return days > 0 ? Math.round(totalKop / days) : 0;
+}
