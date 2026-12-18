@@ -52,6 +52,10 @@ export function createLocalStore(storage = globalThis.localStorage) {
     async listEntries() {
       return load().entries;
     },
+    // Одна запись по номеру (или null, если её нет).
+    async getEntry(id) {
+      return load().entries.find((e) => e.id === id) || null;
+    },
     // Все записи за всё время (для выгрузки). Здесь всё и так лежит в телефоне.
     async listAllEntries() {
       return load().entries;

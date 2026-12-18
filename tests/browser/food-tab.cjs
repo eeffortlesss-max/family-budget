@@ -212,6 +212,30 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   s = await store();
   ok(s.meta.products.items['p-peas'].price === 1700, 'правка цены гороха жива');
 
+  console.log('«Отменить» не затирает правку траты');
+  await p.click('[data-food=seg][data-v=shop]');
+  await p.waitForSelector('.shop-row');
+  await p.click('[data-food=check][data-key=p-rice]');
+  await p.waitForFunction(() => JSON.parse(localStorage.getItem('family-budget-v1')).entries.some((e) => e.id.endsWith('-p-rice')));
+  await p.evaluate(() => { // «правка траты отдельно»: меняем сумму прямо в данных и перезапускаем
+    const d = JSON.parse(localStorage.getItem('family-budget-v1'));
+    d.entries.find((e) => e.id.endsWith('-p-rice')).amount = 9999;
+    localStorage.setItem('family-budget-v1', JSON.stringify(d));
+  });
+  await p.reload();
+  await p.waitForSelector('.hero');
+  await p.click('[data-tab=food]'); await p.click('[data-food=seg][data-v=shop]');
+  await p.waitForSelector('.shop-row');
+  const cq = await answer(null, () => p.click('[data-food=check][data-key=p-rice]')); // «Удалить и её?» — нет
+  ok(/правили отдельно/.test(cq), 'снятие галочки спрашивает про отдельно правленную трату');
+  await p.waitForSelector('.toast');
+  s = await store();
+  ok(s.entries.find((e) => e.id.endsWith('-p-rice'))?.amount === 9999, 'при отказе трата осталась с правкой');
+  await p.click('.toast button');
+  await p.waitForFunction(() => /Куплено 4 из 22/.test(document.querySelector('.shop-head').textContent));
+  s = await store();
+  ok(s.entries.filter((e) => e.id.endsWith('-p-rice')).length === 1 && s.entries.find((e) => e.id.endsWith('-p-rice')).amount === 9999, '«Отменить» вернул галочку, правка траты (99,99) цела, дубля нет');
+
   console.log('Главная: карточка вместо «Итогов»');
   await p.click('[data-tab=home]');
   ok(/Куда ушли деньги/.test(await text('main')), 'на «Главной» есть «Куда ушли деньги»');

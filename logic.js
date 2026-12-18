@@ -233,7 +233,9 @@ export function buildShoppingList(days, recipes, products, shopping = {}) {
       key: id, name: p.name, aisle: p.aisle || 'другое', kind: p.kind, unit: p.unit, packSize: p.packSize || 0,
       qty, auto, need, bought, left, state: stockState(left, bought), planKop,
       factKop: checked ? (m.factKop ?? planKop) : null, checked, outside: false,
-      priceChanged: checked && m.boughtKop != null && nowKop !== m.boughtKop, // цену в каталоге поменяли после покупки
+      // «Изменилось после покупки»: цену в каталоге поменяли, либо меню/рецепт теперь требует другого количества
+      // (если количество правили вручную, не считаем: это выбор человека)
+      priceChanged: checked && ((m.boughtKop != null && nowKop !== m.boughtKop) || (m.boughtQty != null && m.qty === undefined && auto !== m.boughtQty)),
       noPack: p.kind === 'pack' && !(p.packSize > 0), // не указан размер упаковки
     });
   }

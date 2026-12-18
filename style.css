@@ -222,7 +222,7 @@ h3.aisle { font-size: 14px; font-weight: 700; color: var(--muted); text-transfor
 button.check { flex: none; width: 44px; height: 44px; min-height: 44px; border-radius: 14px; padding: 0; background: var(--bg); color: var(--on-accent); border: 2px solid var(--muted); font-size: 22px; line-height: 1; }
 button.check.on { background: var(--accent); border-color: var(--accent); }
 .ok-text { color: var(--ok); }
-details.card summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+details.card summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .rest-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 15px; }
 .rest-row:last-child { border-bottom: 0; }
 

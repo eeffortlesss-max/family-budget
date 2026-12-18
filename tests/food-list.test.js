@@ -129,3 +129,21 @@ test('кефир без размера упаковки: помечен, лом�
   assert.equal(k.planKop, 940);
   assert.ok(Number.isFinite(k.left));
 });
+
+test('«Изменилось после покупки» и когда меню требует другого количества', () => {
+  const s = set();
+  // рис куплен 1 упаковкой (как требовало меню), потом плов заменили на другое блюдо: риса нужно меньше
+  const shopping = { ...s.shopping, 'p-rice': { checked: true, boughtQty: 1, boughtKop: 2350, factKop: 2350 } };
+  const same = buildShoppingList(s.days, s.recipes, s.products, shopping);
+  assert.equal(line(same, 'p-rice').priceChanged, false);
+  for (const k of ['9', '10', '11']) s.days[k].dinner = 'd-roast'; // плов (600 г риса) заменили жарким без риса
+  const changed = buildShoppingList(s.days, s.recipes, s.products, shopping);
+  assert.equal(line(changed, 'p-rice').auto, 1); // завтраки: ещё нужно 400 г → всё равно 1 упаковка, не изменилось
+  // меняем сильнее: убираем и рисовую кашу
+  for (const k of ['16', '17', '27', '28']) s.days[k].breakfast = 'b-oatmeal';
+  const changed2 = buildShoppingList(s.days, s.recipes, s.products, shopping);
+  assert.equal(line(changed2, 'p-rice').auto, 0); // риса не нужно вовсе
+  assert.equal(line(changed2, 'p-rice').priceChanged, true); // покажем пометку, купленное не меняем
+  assert.equal(line(changed2, 'p-rice').qty, 1);
+  assert.equal(line(changed2, 'p-rice').planKop, 2350);
+});

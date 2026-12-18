@@ -217,6 +217,13 @@ export async function createFirebaseStore(config) {
     async updateEntry(id, changes) { fs.setDoc(fs.doc(db, 'families', familyCode, 'entries', id), changes, { merge: true }).catch(report); },
     async deleteEntry(id) { fs.deleteDoc(fs.doc(db, 'families', familyCode, 'entries', id)).catch(report); },
     async listEntries() { return entries; },
+    // Одна запись по номеру (или null, если её нет). В памяти лежит только выбранный месяц, поэтому при необходимости спрашиваем облако.
+    async getEntry(id) {
+      const known = entries.find((e) => e.id === id);
+      if (known) return known;
+      const snap = await withTimeout(fs.getDoc(fs.doc(db, 'families', familyCode, 'entries', id)), 10000);
+      return snap.exists() ? { ...snap.data(), id } : null;
+    },
     // Выбрали другой месяц на экране — переключаем подписку на него.
     setMonth(key) {
       if (key !== watchedMonth && familyCode) {

@@ -261,7 +261,11 @@ export async function start(store) {
   function render() {
     // Если валюта ещё не выбрана — сначала отправляем в настройки.
     if (!state.settings.currency && state.tab !== 'settings') state.tab = 'settings';
+    // Экран рисуем заново целиком, поэтому запоминаем, где был фокус, и возвращаем его (важно для клавиатуры).
+    const a = document.activeElement;
+    const focusSel = a && view.contains(a) && a.dataset.food && a.dataset.key ? `[data-food="${a.dataset.food}"][data-key="${a.dataset.key}"]` : null;
     view.innerHTML = screens[state.tab]();
+    if (focusSel) view.querySelector(focusSel)?.focus();
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
     document.getElementById('add-btn').hidden = state.tab === 'food'; // на «Продуктах» плавающий «+» закрывает галочки
   }

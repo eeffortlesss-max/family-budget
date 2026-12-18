@@ -41,6 +41,7 @@ export function createFoodUI(ctx) {
       let id = menuDocId(today());
       let menu = await store.getMeta(id);
       if (!menu.startDate) {
+        // Меню могло начаться в прошлом месяце (например 18-го): тогда день 30 уже в следующем. Берём его, пока не прошло 31 день.
         const [y, m] = today().split('-').map(Number);
         const prevId = menuDocId(m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, '0')}-01`);
         const prev = await store.getMeta(prevId);
@@ -86,7 +87,12 @@ export function createFoodUI(ctx) {
     if (!menu.startDate || !Object.keys(menu.days || {}).length) return starterCard('Меню ещё нет');
     const { days, n } = derived();
     if (n < 1) return `<div class="card"><b>Меню начнётся ${esc(niceDate(menu.startDate))}</b></div>`;
-    if (n > 30) return `<div class="card empty"><b>Месяц закончился</b><p class="muted">Меню на 30 дней прошло. Можно начать новое.</p><button data-food="starter">Начать новый месяц</button></div>`;
+    if (n > 30) {
+      // Меню лежит в документе своего месяца. Если оно началось 1-го числа, а сегодня 31-е, новое меню того же месяца записать некуда: ждём следующий месяц.
+      const sameMonth = ui.menuId === menuDocId(today());
+      return `<div class="card empty"><b>Месяц закончился</b>${sameMonth ? '<p class="muted">Меню на 30 дней прошло. Новое можно начать завтра, с нового месяца.</p>'
+        : '<p class="muted">Меню на 30 дней прошло. Можно начать новое.</p><button data-food="starter">Начать новый месяц</button>'}</div>`;
+    }
     const day = days[String(n)] || {};
     const eaten = menu.eaten?.[String(n)] || {};
     const meal = (slot) => {
@@ -165,7 +171,7 @@ export function createFoodUI(ctx) {
   }
   // Одна строка списка: галочка, название с количеством, цена
   function lineRow(l) {
-    const qtyText = l.outside ? 'вне каталога' : l.kind === 'pack' ? `${l.qty} × ${fmtQty(l.packSize, l.unit)}` : l.kind === 'weight' ? fmtQty(l.qty, 'g') : `${l.qty} шт`;
+    const qtyText = l.outside ? 'вне каталога' : l.kind === 'pack' ? (l.packSize ? `${l.qty} × ${fmtQty(l.packSize, l.unit)}` : `${l.qty} уп.`) : l.kind === 'weight' ? fmtQty(l.qty, 'g') : `${l.qty} шт`;
     const flags = [];
     if (l.noPack) flags.push('<span class="error">укажи размер упаковки</span>');
     if (!l.outside && l.state === 'short') flags.push(`<span class="error">не хватает ${esc(fmtQty(-l.left, l.unit))}</span>`);
@@ -210,8 +216,11 @@ export function createFoodUI(ctx) {
   const dlg = document.getElementById('food-dialog');
   const sheetEl = document.getElementById('food-sheet');
   function showSheet() {
+    const prev = document.activeElement && sheetEl.contains(document.activeElement) ? document.activeElement : null;
     sheetEl.innerHTML = sheet.type === 'product' ? productSheet() : sheet.type === 'recipe' ? recipeSheet() : sheet.type === 'swap' ? swapSheet() : addSheet();
     if (!dlg.open) dlg.showModal();
+    // Фокус возвращаем туда, где он был (по id или по кнопке окна), чтобы с клавиатуры не терялось место
+    if (prev) (prev.id ? document.getElementById(prev.id) : prev.dataset.sheet ? sheetEl.querySelector(`[data-sheet="${prev.dataset.sheet}"]`) : null)?.focus();
   }
   const closeSheet = () => { sheet = null; if (dlg.open) dlg.close(); };
   const errLine = '<p class="error" id="f-error" hidden></p>';
@@ -422,10 +431,18 @@ export function createFoodUI(ctx) {
 
   // ---------- Действия ----------
   // Отметка «куплено»: сразу создаётся запись «Трата» в «продукты». Номер траты привязан к позиции.
+  // Поля отметки «куплено»: цена и количество «замораживаются», дальнейшие смены цен их не меняют.
+  const boughtFields = (l, amount) => (l.outside ? { checked: true, factKop: amount } : { checked: true, boughtQty: l.qty, boughtKop: l.planKop, factKop: amount });
   async function markBought(l, amount) {
-    const fields = l.outside ? { checked: true, factKop: amount } : { checked: true, boughtQty: l.qty, boughtKop: l.planKop, factKop: amount };
-    await menuPatch({ shopping: { [l.key]: fields } });
+    await menuPatch({ shopping: { [l.key]: boughtFields(l, amount) } });
     await store.addEntry({ id: entryId(l.key), type: 'expense', amount, category: 'продукты', who: who(), date: today() });
+  }
+  // Найти трату по номеру. В облаке в памяти лежит только выбранный месяц, поэтому спрашиваем хранилище.
+  // Возвращает запись, null (её нет) или undefined (не удалось узнать, например нет связи).
+  async function findEntry(id) {
+    const known = ctx.entries().find((x) => x.id === id);
+    if (known) return known;
+    try { return await store.getEntry(id); } catch (e) { return undefined; }
   }
   async function toggleCheck(key) {
     const l = derived().lines.find((x) => x.key === key);
@@ -443,12 +460,19 @@ export function createFoodUI(ctx) {
       return;
     }
     // снимаем галочку: расход удаляем, но если его правили отдельно, спрашиваем
-    const e = ctx.entries().find((x) => x.id === entryId(key));
+    const e = await findEntry(entryId(key));
     let removeExpense = true;
     if (e && e.amount !== l.factKop) removeExpense = confirm('Эту трату правили отдельно. Удалить и её?');
     await menuPatch({ shopping: { [key]: { checked: false, boughtQty: null, boughtKop: null, factKop: null } } });
     if (removeExpense) await store.deleteEntry(entryId(key));
-    toast('Отметка снята', 'Отменить', () => markBought(l, l.factKop));
+    // «Отменить»: возвращаем отметку, а трату восстанавливаем такой, какой она была (с правками). Если её не удаляли, не трогаем.
+    toast('Отметка снята', 'Отменить', async () => {
+      await menuPatch({ shopping: { [key]: boughtFields(l, l.factKop) } });
+      if (removeExpense) {
+        const { id, createdAt, ...was } = e || { type: 'expense', amount: l.factKop, category: 'продукты', who: who(), date: today() };
+        await store.addEntry({ id: entryId(key), ...was });
+      }
+    });
   }
   // Цена по чеку правится отдельным нажатием на цену
   async function editPrice(key) {
@@ -460,8 +484,9 @@ export function createFoodUI(ctx) {
     if (v === null) { alert('Введите сумму больше нуля'); return; }
     await menuPatch({ shopping: { [key]: { factKop: v } } });
     const id = entryId(key);
-    if (ctx.entries().some((x) => x.id === id)) await store.updateEntry(id, { amount: v });
-    else await store.addEntry({ id, type: 'expense', amount: v, category: 'продукты', who: who(), date: today() });
+    const e = await findEntry(id);
+    if (e === null) await store.addEntry({ id, type: 'expense', amount: v, category: 'продукты', who: who(), date: today() }); // траты правда нет
+    else await store.updateEntry(id, { amount: v }); // есть (или не знаем): меняем только сумму, остальное не трогаем
   }
   // Нажатие на название: количество (или сумму для позиции вне каталога)
   async function editQty(key) {
@@ -539,7 +564,7 @@ export function createFoodUI(ctx) {
   }
   // Кто покупает: помним на этом телефоне
   function onChange(ev) {
-    if (ev.target.id === 'food-who') { localStorage.setItem('food-who', ev.target.value); return true; }
+    if (ev.target.id === 'food-who') { localStorage.setItem('food-who', ev.target.value); ev.target.blur(); return true; } // blur: пока в списке фокус, экран не обновляется
     return false;
   }
 
