@@ -1,0 +1,42 @@
+// Тесты для расчётов. Запуск: node --test tests/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress } from '../logic.js';
+
+test('parseAmount: запятая и точка', () => {
+  assert.equal(parseAmount('1250,50'), 125050);
+  assert.equal(parseAmount('1250.5'), 125050);
+});
+test('parseAmount: плохой ввод даёт null', () => {
+  assert.equal(parseAmount('0'), null);
+  assert.equal(parseAmount('-5'), null);
+  assert.equal(parseAmount(''), null);
+  assert.equal(parseAmount('abc'), null);
+});
+test('monthKey: 31 декабря 23:59 остаётся в декабре', () => {
+  assert.equal(monthKey(new Date(2026, 11, 31, 23, 59)), '2026-12');
+});
+test('monthTotals: пустой месяц', () => {
+  assert.deepEqual(monthTotals([], '2026-12'), { income: 0, expense: 0, left: 0 });
+});
+test('monthTotals: расход больше дохода даёт минус', () => {
+  const e = [
+    { type: 'income', amount: 1000, date: '2026-12-01' },
+    { type: 'expense', amount: 1500, date: '2026-12-02' },
+    { type: 'expense', amount: 999, date: '2026-11-30' },
+  ];
+  assert.deepEqual(monthTotals(e, '2026-12'), { income: 1000, expense: 1500, left: -500 });
+});
+test('categoryStatus: ok / warn / over', () => {
+  const mk = (n) => [{ type: 'expense', amount: n, category: 'еда', date: '2026-12-05' }];
+  const st = (n) => categoryStatus(mk(n), '2026-12', { еда: 100 })[0].state;
+  assert.equal(st(50), 'ok');
+  assert.equal(st(80), 'warn');
+  assert.equal(st(101), 'over');
+});
+test('savingsProgress: ratio не больше 1', () => {
+  const e = [{ type: 'saving', amount: 500, date: '2026-12-05' }];
+  const r = savingsProgress(e, '2026-12', { monthlyAmount: 100 });
+  assert.equal(r.ratio, 1);
+  assert.equal(r.onTrack, true);
+});
