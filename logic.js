@@ -230,7 +230,7 @@ export function buildShoppingList(days, recipes, products, shopping = {}) {
     const bought = p.kind === 'pack' ? qty * p.packSize : qty; // сколько всего принесём (г / мл / шт)
     const left = bought - need;
     lines.push({
-      key: id, name: p.name, aisle: p.aisle || 'другое', kind: p.kind, unit: p.unit, packSize: p.packSize || 0,
+      key: id, name: p.name, store: p.store || 'sheriff', aisle: p.aisle || 'другое', kind: p.kind, unit: p.unit, packSize: p.packSize || 0,
       qty, auto, need, bought, left, state: stockState(left, bought), planKop,
       factKop: checked ? (m.factKop ?? planKop) : null, checked, outside: false,
       // «Изменилось после покупки»: цену в каталоге поменяли, либо меню/рецепт теперь требует другого количества

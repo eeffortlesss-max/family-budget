@@ -251,3 +251,9 @@ button.pick b { font-weight: 600; } button.pick span { font-size: 14px; }
 #food-top { display: block; height: 0; outline: none; }
 /* bottom минус нижний отступ окна: панель доходит до самого края, и из-под неё ничего не видно */
 .sticky-actions { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); background: var(--card); padding: 12px 0 calc(18px + env(safe-area-inset-bottom)); margin: 8px 0 calc(-18px - env(safe-area-inset-bottom)); z-index: 1; }
+
+/* Значок магазина слева от названия товара: Шериф — логотип, Рынок — иконка на цветной плашке */
+.shop-row .title, .food-row .title { display: flex; align-items: center; gap: 6px; }
+.store-badge { flex: none; height: 22px; width: auto; border-radius: 4px; background: #fff; }
+.ico.store-badge { width: 22px; height: 22px; border-radius: 7px; --h: 28; }
+.ico.store-badge svg { width: 14px; height: 14px; }

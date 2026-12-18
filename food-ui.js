@@ -2,16 +2,20 @@
 // Расчёты берём из logic.js, данные — из хранилища (store.getMeta / patchMeta).
 // app.js создаёт эту вкладку одной строкой (createFoodUI) и передаёт нужные помощники.
 import { parseAmount, dayNumber, dinnerRun, buildShoppingList, shoppingTotals, grossNeed } from './logic.js';
-import { loadStarterSet, menuDocId } from './food-data.js';
+import { loadStarterSet, menuDocId, starterSet } from './food-data.js';
 
 const SLOT_NAMES = { breakfast: 'Завтрак', dinner: 'Ужин' };
 const KIND_NAMES = { pack: 'Упаковка', weight: 'На вес', piece: 'Штуки' };
-const AISLES = ['мясное', 'молочное', 'овощи', 'крупы', 'бакалея', 'напитки', 'другое'];
+const AISLES = ['мясное', 'молочное', 'овощи', 'фрукты', 'крупы', 'бакалея', 'напитки', 'другое'];
 const UNIT_NAMES = { g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт' };
 
 export function createFoodUI(ctx) {
   // ctx: { store, esc, money, icon, toInput, todayStr, niceDate, settings(), entries() }
   const { store, esc, money, toInput, todayStr, niceDate } = ctx;
+  // Значок магазина слева от названия: «Шериф» — логотип, «Рынок» — иконка. Без поля store = Шериф.
+  const storeBadge = (st) => (st === 'market'
+    ? `<span class="ico store-badge" role="img" aria-label="Рынок" title="Рынок">${ctx.icon('market', 14)}</span>`
+    : st === 'extra' ? '' : '<img class="store-badge" src="icons/sheriff.png" alt="Шериф" title="Шериф">');
 
   // Всё, что вкладка помнит: какой раздел открыт и последние загруженные данные.
   const ui = { seg: 'today', cat: 'products', showMonth: false, loaded: false, error: false, menuId: null, food: { products: {}, recipes: {}, menu: {} } };
@@ -180,7 +184,7 @@ export function createFoodUI(ctx) {
     const k = esc(l.key);
     return `<div class="shop-row ${l.checked ? 'done' : ''}">
       <button class="check ${l.checked ? 'on' : ''}" data-food="check" data-key="${k}" aria-pressed="${l.checked}" aria-label="Куплено: ${esc(l.name)}">${l.checked ? '✓' : ''}</button>
-      <div class="grow" data-food="qty" data-key="${k}" role="button" tabindex="0"><div class="title">${esc(l.name)}</div><div class="muted">${esc(qtyText)}${flags.length ? ' · ' + flags.join(' · ') : ''}</div></div>
+      <div class="grow" data-food="qty" data-key="${k}" role="button" tabindex="0"><div class="title">${l.outside ? '' : storeBadge(l.store)}<span>${esc(l.name)}</span></div><div class="muted">${esc(qtyText)}${flags.length ? ' · ' + flags.join(' · ') : ''}</div></div>
       ${l.checked ? `<div class="price tap" data-food="price" data-key="${k}" role="button" tabindex="0">${money(l.factKop)}</div>` : `<div class="price">${money(l.planKop)}</div>`}</div>`;
   }
 
@@ -193,9 +197,11 @@ export function createFoodUI(ctx) {
       const all = Object.entries(products).map(([id, p]) => ({ id, ...p })).sort((a, b) => Number(!!a.hidden) - Number(!!b.hidden) || a.name.localeCompare(b.name, 'ru'));
       const row = (p) => {
         const price = p.kind === 'weight' ? `${money(p.price)} за кг` : p.kind === 'piece' ? `${money(p.price)} за шт` : `${money(p.price)} за ${p.packSize ? esc(fmtQty(p.packSize, p.unit)) : '?'}`;
-        return `<div class="food-row ${p.hidden ? 'dim' : ''}" data-food="edit-product" data-id="${esc(p.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${esc(p.name)}</div><div class="muted">${price}${p.hidden ? ' · скрыт' : ''}</div></div><span class="chev">›</span></div>`;
+        return `<div class="food-row ${p.hidden ? 'dim' : ''}" data-food="edit-product" data-id="${esc(p.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${storeBadge(p.store)}<span>${esc(p.name)}</span></div><div class="muted">${price}${p.hidden ? ' · скрыт' : ''}</div></div><span class="chev">›</span></div>`;
       };
-      return `${bar}${all.length ? `<div class="card list">${all.map(row).join('')}</div>` : starterCard('Каталог пуст')}<button class="secondary wide" data-food="new-product">+ Продукт</button>`;
+      const missing = Object.keys(starterSet().products).filter((id) => !products[id]).length;
+      const more = all.length && missing ? `<button class="secondary wide" data-food="starter-new">Добавить новые продукты из готового набора (${missing})</button>` : '';
+      return `${bar}${all.length ? `<div class="card list">${all.map(row).join('')}</div>` : starterCard('Каталог пуст')}<button class="secondary wide" data-food="new-product">+ Продукт</button>${more}`;
     }
     const all = Object.entries(recipes).map(([id, r]) => ({ id, ...r })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     const runLen = (id) => { // самая длинная серия этого ужина в меню
@@ -237,13 +243,13 @@ export function createFoodUI(ctx) {
     const p = id ? ui.food.products[id] : null;
     const unitBack = { g: 'g', ml: 'ml', pcs: 'pcs' };
     sheet = { type: 'product', id, returnTo, draft: p
-      ? { name: p.name, kind: p.kind, price: toInput(p.price), pack: p.packSize ? String(p.packSize) : '', unit: unitBack[p.unit] || 'g', waste: p.waste ? String(p.waste) : '', aisle: p.aisle || '' }
-      : { name: '', kind: 'pack', price: '', pack: '', unit: 'g', waste: '', aisle: '' } };
+      ? { store: p.store || 'sheriff', name: p.name, kind: p.kind, price: toInput(p.price), pack: p.packSize ? String(p.packSize) : '', unit: unitBack[p.unit] || 'g', waste: p.waste ? String(p.waste) : '', aisle: p.aisle || '' }
+      : { store: 'sheriff', name: '', kind: 'pack', price: '', pack: '', unit: 'g', waste: '', aisle: '' } };
     showSheet();
   }
   function readProduct() {
     const d = sheet.draft;
-    Object.assign(d, { name: val('f-name', d.name), kind: val('f-kind', d.kind), price: val('f-price', d.price), pack: val('f-pack', d.pack), unit: val('f-unit', d.unit), waste: val('f-waste', d.waste), aisle: val('f-aisle', d.aisle) });
+    Object.assign(d, { store: val('f-store', d.store), name: val('f-name', d.name), kind: val('f-kind', d.kind), price: val('f-price', d.price), pack: val('f-pack', d.pack), unit: val('f-unit', d.unit), waste: val('f-waste', d.waste), aisle: val('f-aisle', d.aisle) });
   }
   function productSheet() {
     const d = sheet.draft; const p = sheet.id ? ui.food.products[sheet.id] : null;
@@ -251,6 +257,7 @@ export function createFoodUI(ctx) {
     const opt = (v, text, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${text}</option>`;
     return `<h2>${sheet.id ? 'Продукт' : 'Новый продукт'}</h2>
       <label class="field">Название<input id="f-name" value="${esc(d.name)}" maxlength="60"></label>
+      <label class="field">Где покупаем<select id="f-store">${opt('sheriff', 'Шериф', d.store)}${opt('market', 'Рынок', d.store)}</select></label>
       <label class="field">Как продаётся<select id="f-kind">${Object.entries(KIND_NAMES).map(([v, t]) => opt(v, t, d.kind)).join('')}</select></label>
       <label class="field">${priceLabel}<input id="f-price" inputmode="decimal" value="${esc(d.price)}" placeholder="например 15,40"></label>
       ${d.kind === 'pack' ? `<div class="row2"><label class="field">Размер упаковки<input id="f-pack" inputmode="decimal" value="${esc(d.pack)}" placeholder="например 1000"></label>
@@ -280,11 +287,11 @@ export function createFoodUI(ctx) {
     if (!Number.isInteger(waste) || waste < 0 || waste > 99) return showErr('Отходы: целое число от 0 до 99');
     const id = sheet.id || `p-${Date.now().toString(36)}`;
     const existing = ui.food.products[id] || {};
-    await store.patchMeta('products', { items: { [id]: { ...existing, name, kind: d.kind, price, packSize, unit, waste, aisle: d.aisle.trim(), hidden: !!existing.hidden } } });
+    await store.patchMeta('products', { items: { [id]: { ...existing, name, kind: d.kind, store: d.store === 'market' ? 'market' : 'sheriff', price, packSize, unit, waste, aisle: d.aisle.trim(), hidden: !!existing.hidden } } });
     // Если продукт создавали из рецепта — возвращаемся в рецепт с новым продуктом
     if (sheet.returnTo) {
       const back = sheet.returnTo; back.draft.ingredients.push({ productId: id, amount: '' });
-      sheet = { type: 'recipe', id: back.id, draft: back.draft }; ui.food.products[id] = { name, kind: d.kind, price, packSize, unit, waste, aisle: d.aisle.trim(), hidden: false };
+      sheet = { type: 'recipe', id: back.id, draft: back.draft }; ui.food.products[id] = { name, kind: d.kind, store: d.store === 'market' ? 'market' : 'sheriff', price, packSize, unit, waste, aisle: d.aisle.trim(), hidden: false };
       showSheet();
     } else closeSheet();
   }
@@ -528,6 +535,12 @@ export function createFoodUI(ctx) {
     } catch (e) { alert('Нет связи, не получилось загрузить. Попробуйте ещё раз.'); }
   }
 
+  // Каталог: дописать недостающие продукты (и рецепты) из готового набора. Меню не трогаем, свои цены не меняем.
+  async function addNewProducts() {
+    if (!confirm('Добавить в каталог новые продукты из готового набора? Ваши продукты и цены не изменятся, меню тоже.')) return;
+    try { await loadStarterSet(store, today(), { menu: false }); } catch (e) { alert('Нет связи, не получилось добавить. Попробуйте ещё раз.'); }
+  }
+
   // Короткое сообщение внизу с кнопкой (например «Отменить»), пропадает через 5 секунд
   let toastEl = null; let toastTimer = null;
   function toast(text, actionLabel, action) {
@@ -550,6 +563,7 @@ export function createFoodUI(ctx) {
     else if (a === 'month') { ui.showMonth = !ui.showMonth; ctx.refresh(); }
     else if (a === 'retry') { await load(); ctx.refresh(); }
     else if (a === 'starter') await startStarter();
+    else if (a === 'starter-new') await addNewProducts();
     else if (a === 'eat') await toggleEaten(el.dataset.slot);
     else if (a === 'swap') openSwap(el.dataset.slot);
     else if (a === 'check') await toggleCheck(key);

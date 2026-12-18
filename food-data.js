@@ -46,6 +46,9 @@ export function menuDocId(startDate) {
 // kind: 'pack' — цена за упаковку; 'weight' — цена за 1 кг (количество в граммах); 'piece' — цена за штуку.
 // packSize — размер упаковки (г/мл/шт), для 'weight' не нужен. waste — отходы в процентах.
 const P = (name, kind, price, packSize, unit, aisle, extra = {}) => ({ name, kind, price, packSize, unit, waste: 0, aisle, hidden: false, ...extra });
+// Рыночный продукт: на вес, цена за 1 кг в копейках, store 'market' (значок «Рынок»).
+// У остальных продуктов поля store нет — это «Шериф» (супермаркет), так считается по умолчанию.
+const M = (name, price, aisle) => P(name, 'weight', price, 0, 'g', aisle, { store: 'market' });
 const CATALOG = {
   'p-venger': P('Венгерская колбаса', 'pack', 2654, 328, 'g', 'мясное'),
   'p-nevskaya': P('Невская полукопчёная', 'pack', 3159, 234, 'g', 'мясное'),
@@ -78,6 +81,16 @@ const CATALOG = {
   'p-butter': P('Масло сливочное', 'pack', 3100, 200, 'g', 'молочное'),
   'p-chicken': P('Грудка куриная', 'weight', 6800, 0, 'g', 'мясное'),
   'p-potato': P('Картошка', 'pack', 20000, 20000, 'g', 'овощи', { waste: 15 }),
+  // --- Рынок (цены с рынка, за 1 кг; «за 100 г» пересчитано ×10). Не входят ни в одно меню. ---
+  'm-carrot': M('Морковь', 130, 'овощи'),
+  'm-eggplant': M('Баклажаны', 6500, 'овощи'),
+  'm-pepper-red': M('Перец красный', 6500, 'овощи'),
+  'm-onion-red': M('Лук красный', 1300, 'овощи'),
+  'm-garlic': M('Чеснок', 850, 'овощи'),
+  'm-radish': M('Редька', 1560, 'овощи'),
+  'm-apple-fuji': M('Яблоки фуджи', 120, 'фрукты'),
+  'm-lemon': M('Лимон', 2500, 'фрукты'),
+  'm-banana': M('Банан', 318, 'фрукты'),
 };
 
 // ---------- Стартовые рецепты ----------
@@ -171,7 +184,8 @@ export function starterPatch(existing, startDate) {
 
 // Кнопка «Начать с готового набора»: читает то, что есть, и дописывает только недостающее.
 // store — любое хранилище (локальное или облачное) с методами getMeta / patchMeta.
-export async function loadStarterSet(store, startDate) {
+// options.menu === false — не трогать меню (кнопка «Добавить новые продукты» в каталоге).
+export async function loadStarterSet(store, startDate, options = {}) {
   const menuId = menuDocId(startDate);
   const existing = {
     products: await store.getMeta('products'),
@@ -181,6 +195,6 @@ export async function loadStarterSet(store, startDate) {
   const patch = starterPatch(existing, startDate);
   if (patch.added.products) await store.patchMeta('products', patch.products);
   if (patch.added.recipes) await store.patchMeta('recipes', patch.recipes);
-  if (patch.added.days || patch.added.shopping || patch.menu.startDate) await store.patchMeta(menuId, patch.menu);
+  if (options.menu !== false && (patch.added.days || patch.added.shopping || patch.menu.startDate)) await store.patchMeta(menuId, patch.menu);
   return patch.added;
 }

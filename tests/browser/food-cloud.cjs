@@ -86,7 +86,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.click('[data-food=starter]');
   await p.waitForSelector('.hero-day');
   let d = await db();
-  ok(Object.keys(d['families/FAM1/meta/products'].items).length === 30, 'в облако записан каталог из 30 продуктов');
+  ok(Object.keys(d['families/FAM1/meta/products'].items).length === 39, 'в облако записан каталог из 39 продуктов');
   ok(Object.keys(d['families/FAM1/meta/recipes'].items).length === 20, 'записано 20 рецептов');
   ok(Object.keys(d[MENU].days).length === 30 && d[MENU].startDate, 'записано меню на 30 дней с датой начала');
   await p.click('[data-food=seg][data-v=shop]');
@@ -137,7 +137,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.waitForSelector('[data-food=retry], [data-food=starter]');
   ok(!!(await p.$('[data-food=retry]')) && !(await p.$('[data-food=starter]')), 'вместо «готового набора» понятная ошибка и «Повторить»');
   d = await db();
-  ok(Object.keys(d['families/FAM1/meta/products'].items).length === 30 && d[MENU].shopping['p-peas'].checked, 'данные в облаке остались целыми');
+  ok(Object.keys(d['families/FAM1/meta/products'].items).length === 39 && d[MENU].shopping['p-peas'].checked, 'данные в облаке остались целыми');
   await p.evaluate(() => localStorage.setItem('fake-offline', '0'));
   await p.click('[data-food=retry]');
   await p.waitForSelector('.hero-day');

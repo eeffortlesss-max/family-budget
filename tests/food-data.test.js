@@ -38,9 +38,9 @@ test('очередь: испорченные данные не ломают пр
 });
 
 // ---------- стартовый набор ----------
-test('стартовый набор: 30 продуктов, 20 рецептов, 30 дней; все ссылки существуют', () => {
+test('стартовый набор: 39 продуктов, 20 рецептов, 30 дней; все ссылки существуют', () => {
   const s = starterSet();
-  assert.equal(Object.keys(s.products).length, 30);
+  assert.equal(Object.keys(s.products).length, 39);
   assert.equal(Object.keys(s.recipes).length, 8 + 12);
   assert.equal(Object.keys(s.days).length, 30);
   for (const r of Object.values(s.recipes)) for (const i of r.ingredients) assert.ok(s.products[i.productId], `нет продукта ${i.productId}`);
@@ -134,7 +134,7 @@ test('menuUsage: пустое меню и день без блюда', () => {
 // ---------- starterPatch: ничего не затирается ----------
 test('starterPatch: на пустом хранилище добавляет всё и ставит дату', () => {
   const p = starterPatch({ products: {}, recipes: {}, menu: {} }, '2026-12-18');
-  assert.deepEqual(p.added, { products: 30, recipes: 20, days: 30, shopping: 4 });
+  assert.deepEqual(p.added, { products: 39, recipes: 20, days: 30, shopping: 4 });
   assert.equal(p.menu.startDate, '2026-12-18');
 });
 test('starterPatch: свои правки и дата начала не затираются', () => {
@@ -145,7 +145,7 @@ test('starterPatch: свои правки и дата начала не зати
   assert.equal(p.recipes.items['d-plov'], undefined);
   assert.equal(p.menu.days['1'], undefined);
   assert.equal(p.menu.startDate, undefined);
-  assert.deepEqual(p.added, { products: 29, recipes: 19, days: 29, shopping: 4 });
+  assert.deepEqual(p.added, { products: 38, recipes: 19, days: 29, shopping: 4 });
 });
 
 // ---------- хранилище ----------
@@ -178,7 +178,7 @@ test('patchMeta будит подписчиков', async () => {
 test('loadStarterSet: загружает набор, второй запуск ничего не добавляет и не затирает правки', async () => {
   const s = createLocalStore(fakeStorage());
   const added = await loadStarterSet(s, '2026-12-18');
-  assert.deepEqual(added, { products: 30, recipes: 20, days: 30, shopping: 4 });
+  assert.deepEqual(added, { products: 39, recipes: 20, days: 30, shopping: 4 });
   const id = menuDocId('2026-12-18');
   assert.equal(id, 'menu-2026-12');
   assert.equal((await s.getMeta(id)).startDate, '2026-12-18');
@@ -191,4 +191,24 @@ test('loadStarterSet: загружает набор, второй запуск �
   assert.equal((await s.getMeta('products')).items['p-peas'].name, 'Горох целый'); // остальные поля на месте
   assert.equal((await s.getMeta(id)).days['5'].dinner, 'd-plov'); // правка меню жива
   assert.equal((await s.getMeta(id)).startDate, '2026-12-18'); // дата не сдвинулась
+});
+
+test('рынок: 9 продуктов на вес с ценой за 1 кг и значком market; остальные — без поля store', () => {
+  const s = starterSet().products;
+  const market = Object.entries(s).filter(([, p]) => p.store === 'market');
+  assert.equal(market.length, 9);
+  const kop = Object.fromEntries(market.map(([id, p]) => [id, p.price]));
+  assert.deepEqual(kop, { 'm-carrot': 130, 'm-eggplant': 6500, 'm-pepper-red': 6500, 'm-onion-red': 1300, 'm-garlic': 850, 'm-radish': 1560, 'm-apple-fuji': 120, 'm-lemon': 2500, 'm-banana': 318 });
+  assert.ok(market.every(([, p]) => p.kind === 'weight'));
+  assert.ok(Object.entries(s).filter(([id]) => !id.startsWith('m-')).every(([, p]) => p.store === undefined)); // Шериф по умолчанию
+});
+
+test('loadStarterSet с menu:false: добавляет продукты и не создаёт меню', async () => {
+  const meta = {};
+  const st = { getMeta: async (id) => meta[id], patchMeta: async (id, c) => { meta[id] = deepMerge(meta[id] || {}, c); } };
+  meta.products = { items: { 'p-peas': { name: 'Горох', price: 1700 } } };
+  const added = await loadStarterSet(st, '2026-12-18', { menu: false });
+  assert.equal(added.products, 38);
+  assert.equal(meta.products.items['p-peas'].price, 1700); // своя цена не тронута
+  assert.equal(meta['menu-2026-12'], undefined);
 });
