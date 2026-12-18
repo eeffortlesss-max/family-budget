@@ -51,3 +51,20 @@ test('sortEntries: новые даты сверху, в один день — п
   ];
   assert.deepEqual(sortEntries(e).map((x) => x.id), ['c', 'b', 'a', 'd']);
 });
+
+test('bigGoalProgress: накопления за всё время и нужная сумма в месяц', async () => {
+  const { bigGoalProgress } = await import('../logic.js');
+  const entries = [
+    { type: 'saving', amount: 100000, date: '2026-10-01' },
+    { type: 'saving', amount: 50000, date: '2026-12-01' },
+    { type: 'expense', amount: 999, date: '2026-12-02' },
+  ];
+  const goal = { name: 'Отпуск', target: 600000, date: '2027-05-31' };
+  const r = bigGoalProgress(entries, goal, new Date(2026, 11, 18)); // 18 декабря 2026
+  assert.equal(r.saved, 150000);
+  assert.equal(r.left, 450000);
+  assert.equal(r.monthsLeft, 6); // декабрь … май
+  assert.equal(r.perMonth, 75000);
+  assert.equal(r.ratio, 0.25);
+  assert.equal(bigGoalProgress(entries, { target: 0 }).ratio, 0);
+});

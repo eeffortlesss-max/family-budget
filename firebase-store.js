@@ -7,6 +7,7 @@ const DEFAULT_SETTINGS = {
   currency: null,
   limits: {},
   goal: { monthlyAmount: 0 },
+  bigGoal: { name: '', target: 0, date: '' },
   who: ['Я', 'Вторая половинка'],
   categories: ['продукты', 'транспорт', 'кафе', 'дом', 'дети', 'здоровье', 'другое'],
 };

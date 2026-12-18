@@ -64,3 +64,19 @@ export function sortEntries(entries) {
     return (b.createdAt || 0) - (a.createdAt || 0);
   });
 }
+
+// Большая цель («накопить X к дате»). Считаем все накопления за всё время.
+// goal = { name, target (в копейках), date ('ГГГГ-ММ-ДД' или '') }.
+export function bigGoalProgress(entries, goal, today = new Date()) {
+  const target = goal?.target || 0;
+  const saved = entries.filter((e) => e.type === 'saving').reduce((sum, e) => sum + e.amount, 0);
+  const left = Math.max(0, target - saved);
+  let monthsLeft = null; // сколько месяцев осталось, считая текущий
+  let perMonth = null; // сколько нужно откладывать в месяц, чтобы успеть
+  if (target > 0 && goal.date) {
+    const [y, m] = goal.date.split('-').map(Number);
+    monthsLeft = (y - today.getFullYear()) * 12 + (m - 1 - today.getMonth()) + 1;
+    perMonth = monthsLeft > 0 && left > 0 ? Math.ceil(left / monthsLeft) : null;
+  }
+  return { target, saved, left, ratio: target > 0 ? Math.min(1, saved / target) : 0, done: target > 0 && saved >= target, monthsLeft, perMonth };
+}

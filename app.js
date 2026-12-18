@@ -1,5 +1,5 @@
 // app.js — экраны и кнопки. Расчёты берём из logic.js, данные — из хранилища (store).
-import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress, sortEntries } from './logic.js';
+import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress, sortEntries, bigGoalProgress } from './logic.js';
 import { createLocalStore } from './store.js';
 
 const TYPE_NAMES = { expense: 'Трата', income: 'Доход', saving: 'Накопление' };
@@ -99,6 +99,11 @@ export async function start(store) {
         <circle class="ring-bg" cx="60" cy="60" r="50" pathLength="100" />
         ${ratio > 0 ? `<circle class="ring-fg" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="${Math.round(ratio * 100)} 100" transform="rotate(-90 60 60)" />` : ''}
       </svg><div class="ring-label">${label}</div></div>`;
+  // Большая цель: «накопить X к дате». Считается по всем накоплениям за всё время.
+  const bigGoal = () => bigGoalProgress(state.entries, state.settings.bigGoal);
+  const bigGoalText = (g) => g.done ? 'Цель достигнута!'
+    : g.perMonth ? `Осталось ${money(g.left)}. Чтобы успеть, откладывайте ${money(g.perMonth)} в месяц`
+      : g.monthsLeft !== null && g.monthsLeft <= 0 ? `Срок вышел. Осталось ${money(g.left)}` : `Осталось ${money(g.left)}`;
   const header = (title, hello = '') => `
     <header class="top">
       <h1>${title}</h1>${hello ? `<p class="hello">${hello}</p>` : ''}
@@ -145,6 +150,9 @@ export async function start(store) {
         <div class="hero-note">${noteLeft}</div>
         <div class="chips"><span class="chip">${icon('up', 16)} Доходы ${money(t.income)}</span><span class="chip">${icon('bag', 16)} Траты ${money(t.expense)}</span></div></div>
       <div class="card ring-card">${ringBlock}</div>
+      ${bigGoal().target ? (() => { const g = bigGoal(); return `<div class="card"><div class="muted">${icon('star', 16)} ${esc(state.settings.bigGoal.name || 'Большая цель')}</div>
+        <div class="mid">${money(g.saved)} <span class="muted">из ${money(g.target)}</span></div>
+        <div class="bar"><i style="width:${Math.round(g.ratio * 100)}%"></i></div><div class="muted">${bigGoalText(g)}</div></div>`; })() : ''}
       <h2>${state.showAll ? 'Все записи месяца' : 'Последние записи'}</h2><div class="card list">${rows}</div>
       ${list.length > 10 ? `<button class="secondary wide" data-show-all>${state.showAll ? 'Свернуть' : `Показать все (${list.length})`}</button>` : ''}
       ${list.length ? '<p class="muted center hint">Нажмите на запись, чтобы изменить или удалить её</p>' : ''}`;
@@ -169,6 +177,22 @@ export async function start(store) {
     return `${header('Бюджет', 'Лимиты по категориям')}${rows}`;
   }
 
+  function bigGoalCard() {
+    const bg = state.settings.bigGoal; const g = bigGoal();
+    const progress = g.target ? `<div class="mid">${money(g.saved)} <span class="muted">из ${money(g.target)}</span></div>
+      <div class="bar"><i style="width:${Math.round(g.ratio * 100)}%"></i></div>
+      <div class="goal-msg ${g.done ? 'done' : ''}">${bigGoalText(g)}</div>` : '<p class="muted">Например «Отпуск», «Машина» или «Накопить за год». Мы покажем, сколько осталось и сколько откладывать в месяц.</p>';
+    return `<h2>Большая цель</h2><div class="card">${progress}
+      <label class="field">Название
+        <input id="big-name" value="${esc(bg.name)}" maxlength="40" placeholder="например, Отпуск"></label>
+      <label class="field">Сколько нужно накопить
+        <input id="big-target" inputmode="decimal" value="${toInput(bg.target)}" placeholder="например 60000"></label>
+      <label class="field">К какой дате (можно не указывать)
+        <input id="big-date" type="date" value="${esc(bg.date)}"></label>
+      <div class="muted">В цель идут все накопления за всё время. Для цели на год выберите дату через год.</div>
+    </div>`;
+  }
+
   function savingsScreen() {
     const sp = savingsProgress(state.entries, state.month, state.settings.goal);
     const msg = !sp.target ? 'Задайте цель, чтобы видеть прогресс.' : sp.onTrack ? 'Цель месяца выполнена!' : `Осталось отложить ${money(sp.target - sp.saved)}`;
@@ -181,7 +205,8 @@ export async function start(store) {
         <label class="field">Сколько откладываем в месяц
           <input id="goal" inputmode="decimal" value="${toInput(state.settings.goal.monthlyAmount)}" placeholder="например 5000"></label>
         <div class="muted">Чтобы отложить деньги, нажмите «+» и выберите «Накопление».</div>
-      </div>`;
+      </div>
+      ${bigGoalCard()}`;
   }
 
   function summaryScreen() {
@@ -259,6 +284,15 @@ export async function start(store) {
       });
     }
   });
+  // Перерисовываем экран, только если человек сейчас не печатает в поле.
+  // Ждём чуть-чуть: в момент события фокус ещё не переехал на новое место.
+  function refreshIfIdle() {
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (state.pendingRender && !(view.contains(a) && a.matches('input, select'))) { state.pendingRender = false; render(); }
+    }, 50);
+  }
+  view.addEventListener('focusout', refreshIfIdle);
   // Запись можно открыть с клавиатуры (Enter / пробел).
   view.addEventListener('keydown', (ev) => {
     const row = ev.target.closest?.('[data-edit]');
@@ -273,6 +307,21 @@ export async function start(store) {
       if (v === null) { el.value = toInput(limits[el.dataset.limit]); return; }
       if (v === 0) delete limits[el.dataset.limit]; else limits[el.dataset.limit] = v;
       await store.saveSettings({ ...state.settings, limits });
+    }
+    if (el.id === 'big-name' || el.id === 'big-target' || el.id === 'big-date') {
+      const bg = { ...state.settings.bigGoal };
+      if (el.id === 'big-name') bg.name = el.value.trim();
+      if (el.id === 'big-date') bg.date = el.value;
+      if (el.id === 'big-target') {
+        const v = el.value.trim() === '' ? 0 : parseAmount(el.value);
+        if (v === null) { el.value = toInput(bg.target); return; }
+        bg.target = v;
+      }
+      state.settings = { ...state.settings, bigGoal: bg }; // сразу запоминаем, чтобы быстрые правки не затёрли друг друга
+      await store.saveSettings(state.settings);
+      // Прогресс покажем, когда человек выйдет из поля (иначе у него пропадёт курсор).
+      state.pendingRender = true;
+      refreshIfIdle();
     }
     if (el.id === 'goal') {
       const v = el.value.trim() === '' ? 0 : parseAmount(el.value);
