@@ -42,8 +42,8 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.waitForFunction(() => /25,90/.test(document.querySelector('.rates')?.textContent.replace(/\u00A0/g, ' ') || ''));
   ok(true, 'цена А-95 25,90 подтянулась из fuel.json сама');
   console.log('Курс на Главной и категории');
-  await p.waitForFunction(() => /16,10/.test(document.querySelector('.rates')?.textContent || ''));
-  ok(/17,25/.test(await text('.rates')), 'на Главной сам подтянулся официальный курс: 16,10 и 17,25');
+  await p.waitForFunction(() => /16,35/.test(document.querySelector('.rates')?.textContent || ''));
+  ok(/17,50/.test(await text('.rates')), 'на Главной сам подтянулся курс: официальный 16,10 + надбавка 0,25 = 16,35, евро 17,50');
   ok((await store()).settings.v2 === true, 'настройки переведены на новый набор (v2)');
   await p.click('[data-tab=budget]');
   const names = await p.$$eval('.cat .cat-head b', (els) => els.map((e) => e.textContent.replace('обязательно', '').trim()));
@@ -97,12 +97,12 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.selectOption('#amt-cur', 'USD');
   await p.fill('#amount', '6');
   const eq = (await text('#amount-eq')).replace(/\u00A0/g, ' ');
-  ok(/96,60/.test(eq) && /16,10/.test(eq), 'под суммой видно пересчёт и курс: ' + eq);
+  ok(/98,10/.test(eq) && /16,35/.test(eq), 'под суммой видно пересчёт и курс: ' + eq);
   await p.selectOption('#category', 'здоровье');
   await p.click('#save-btn');
   await p.waitForFunction(() => /6 \$/.test(document.querySelector('.card.list').textContent.replace(/\u00A0/g, ' ')));
   const saved = (await store()).entries.find((x) => x.origCur === 'USD');
-  ok(saved && saved.amount === 9660 && saved.origAmount === 600 && saved.rate === 1610, 'в базе: 96,60 PRB, 6 $ и курс сохранены');
+  ok(saved && saved.amount === 9810 && saved.origAmount === 600 && saved.rate === 1635, 'в базе: 98,10 PRB, 6 $ и курс сохранены');
   await p.click('.entry:has-text("здоровье")');
   ok((await p.inputValue('#amt-cur')) === 'USD' && (await p.inputValue('#amount')) === '6', 'при правке снова USD и 6');
   await p.selectOption('#amt-cur', 'PRB');

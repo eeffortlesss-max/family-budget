@@ -101,7 +101,8 @@ export async function start(store) {
   const ratesAutoOn = () => state.settings.rates?.auto !== false && state.ratesAuto?.USD > 0; // галочка «автоматически» включена и файл загрузился
   const rates = () => { // копеек за 1 $ / 1 €
     const m = ratesManual(); const a = state.ratesAuto;
-    return ratesAutoOn() ? { ...m, USD: a.USD, EUR: a.EUR > 0 ? a.EUR : m.EUR, updated: a.updated } : m;
+    const up = m.markup || 0; // надбавка к официальному курсу
+    return ratesAutoOn() ? { ...m, USD: a.USD + up, EUR: a.EUR > 0 ? a.EUR + up : m.EUR, updated: a.updated } : m;
   };
   const mandatory = () => state.settings.mandatory || {};
   // Цена бензина А-95: сначала автоматическая (fuel.json на сайте обновляется раз в день с сайта Шерифа), иначе введённая вручную
@@ -329,9 +330,11 @@ export async function start(store) {
         <button id="save-settings">Сохранить настройки</button>
       </div>
       <div class="card"><div class="muted">Курсы валют и бензин</div>
-        <p class="auto-line">${ratesAutoOn() ? `Курс обновляется сам каждый день (официальный курс Банка Приднестровья): 1 $ = ${rateText(rates().USD)}, 1 € = ${rates().EUR ? rateText(rates().EUR) : '—'}, на ${esc(niceDate(state.ratesAuto.date || state.ratesAuto.updated))}.` : 'Автоматический курс выключен или ещё не загрузился: используется курс, введённый ниже.'}</p>
+        <p class="auto-line">${ratesAutoOn() ? `Курс обновляется сам каждый день: официальный Банка Приднестровья (1 $ = ${rateText(state.ratesAuto.USD)}) + ваша надбавка ${rateText(ratesManual().markup || 0)}. Итого 1 $ = ${rateText(rates().USD)}, 1 € = ${rates().EUR ? rateText(rates().EUR) : '—'}, на ${esc(niceDate(state.ratesAuto.date || state.ratesAuto.updated))}.` : 'Автоматический курс выключен или ещё не загрузился: используется курс, введённый ниже.'}</p>
         <p class="auto-line">${state.fuelAuto ? `Бензин А-95 обновляется сам каждый день (сайт Шерифа, Тирасполь): ${money(state.fuelAuto.a95)}, на ${esc(niceDate(state.fuelAuto.updated))}.` : 'Цена бензина с сайта пока не загрузилась: используется введённая ниже.'}</p>
         <label class="check-line"><input type="checkbox" id="set-rates-auto" ${s.rates?.auto === false ? '' : 'checked'}> Брать курс $ и € автоматически</label>
+        <label class="field">Надбавка к официальному курсу (курс обмена выше официального)
+          <input id="set-markup" inputmode="decimal" value="${toInput(ratesManual().markup || 0)}" placeholder="например 0,25"></label>
         <details class="manual"><summary>Ввести вручную (запасной вариант)</summary>
           <label class="field">1 $ = сколько ${esc(s.currency || '')}
             <input id="set-usd" inputmode="decimal" value="${toInput(ratesManual().USD)}" placeholder="например 16,35"></label>
@@ -387,9 +390,11 @@ export async function start(store) {
       const usd = parseAmount(document.getElementById('set-usd').value);
       const eurText = document.getElementById('set-eur').value.trim(); const eur = eurText === '' ? 0 : parseAmount(eurText);
       const fuelText = document.getElementById('set-a95').value.trim(); const a95 = fuelText === '' ? 0 : parseAmount(fuelText);
+      const mkText = document.getElementById('set-markup').value.trim(); const markup = mkText === '' ? 0 : parseAmount(mkText);
+      if (markup === null) { alert('Надбавка: число, например 0,25 (или пусто, если не нужна)'); return; }
       if (usd === null || eur === null || a95 === null) { alert('Введите числа больше нуля, например 16,35 (евро и бензин можно оставить пустыми)'); return; }
       const day = todayStr();
-      await store.saveSettings({ ...state.settings, rates: { USD: usd, EUR: eur, updated: day, auto: document.getElementById('set-rates-auto').checked }, fuel: { a95, updated: day } });
+      await store.saveSettings({ ...state.settings, rates: { USD: usd, EUR: eur, updated: day, markup, auto: document.getElementById('set-rates-auto').checked }, fuel: { a95, updated: day } });
       el.textContent = 'Сохранено'; setTimeout(() => { el.textContent = 'Сохранить'; }, 1500);
       return;
     }
