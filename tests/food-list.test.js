@@ -1,7 +1,7 @@
 // Тесты списка покупок и дней меню.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayNumber, dinnerRun, buildShoppingList, shoppingTotals, recipeCostKop, recipeDayKop } from '../logic.js';
+import { dayNumber, dinnerRun, buildShoppingList, shoppingTotals, recipeCostKop, recipeDayKop, buildCheapMenu } from '../logic.js';
 import { starterSet } from '../food-data.js';
 
 const set = () => starterSet();
@@ -172,4 +172,32 @@ test('стартовые рецепты: у каждого есть цена и 
   for (const r of Object.values(s.recipes)) { assert.ok(recipeCostKop(r, s.products) > 0); r.ingredients.forEach((i) => used.add(i.productId)); }
   const unused = Object.keys(s.products).filter((id) => !used.has(id));
   assert.deepEqual(unused, ['p-kefir25']);
+});
+
+// ---------- самое дешёвое меню ----------
+test('buildCheapMenu: 30 дней, завтрак и ужин каждый день, без праздничных блюд и дешевле стартового меню', () => {
+  const s = starterSet();
+  const m = buildCheapMenu(s.recipes, s.products);
+  assert.equal(Object.keys(m.days).length, 30);
+  for (const [n, d] of Object.entries(m.days)) {
+    assert.ok(s.recipes[d.breakfast], `день ${n}: нет завтрака`);
+    assert.ok(s.recipes[d.dinner], `день ${n}: нет ужина`);
+    assert.ok(!s.recipes[d.breakfast].treat, 'праздничное блюдо не берём');
+  }
+  const base = Object.values(s.days).reduce((sum, d) => sum + recipeDayKop(s.recipes[d.breakfast], s.products) + recipeDayKop(s.recipes[d.dinner], s.products), 0) / 30;
+  assert.ok(m.avgDayKop < base, `дешёвое меню (${m.avgDayKop}) должно быть дешевле стартового (${Math.round(base)})`);
+});
+test('buildCheapMenu: завтрак не повторяется подряд, ужин варится на несколько дней, одна основа подряд не идёт', () => {
+  const s = starterSet();
+  const m = buildCheapMenu(s.recipes, s.products);
+  for (let n = 2; n <= 30; n++) assert.notEqual(m.days[n].breakfast, m.days[n - 1].breakfast);
+  const runs = []; let cur = null;
+  for (let n = 1; n <= 30; n++) { const id = m.days[n].dinner; if (cur && cur.id === id) cur.len++; else { cur = { id, len: 1 }; runs.push(cur); } }
+  assert.ok(runs.slice(0, -1).every((r) => r.len >= 2 && r.len <= 4), 'ужин варится на 2–4 дня');
+  assert.equal(new Set(runs.map((r) => r.id)).size, runs.length, 'ужины в одном месяце не повторяются');
+});
+test('buildCheapMenu: пустые рецепты не ломают сборку, результат всегда один и тот же', () => {
+  assert.deepEqual(buildCheapMenu({}, {}).days['1'], {});
+  const s = starterSet();
+  assert.deepEqual(buildCheapMenu(s.recipes, s.products), buildCheapMenu(s.recipes, s.products));
 });

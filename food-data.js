@@ -115,7 +115,7 @@ const RECIPES = {
   'b-sandwich': { name: 'Бутерброды с Янтарём и Невской', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-yantar', 100), I('p-nevskaya', 55)] },
   'b-omelet': { name: 'Омлет', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-egg', 4), I('p-milk', 125)] },
   'b-draniki': { name: 'Драники со сметаной', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-potato', 600), I('p-egg', 1), I('p-flour', 40), I('p-smetana-bag', 50)] },
-  'b-blini-caviar': { name: 'Блины с красной икрой и соком', type: 'day', keepDays: 1, note: 'Икру и сок съесть за эти 2 дня. ' + ASSUMED, ingredients: [I('p-flour', 100), I('p-egg', 2), I('p-milk', 250), I('p-caviar', 125), I('p-juice', 475)] },
+  'b-blini-caviar': { treat: true, name: 'Блины с красной икрой и соком', type: 'day', keepDays: 1, note: 'Икру и сок съесть за эти 2 дня. ' + ASSUMED, ingredients: [I('p-flour', 100), I('p-egg', 2), I('p-milk', 250), I('p-caviar', 125), I('p-juice', 475)] },
   'b-zharenka': { name: 'Жареная картошка с яйцом', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-potato', 700), I('p-egg', 4)] },
   'b-corn-kasha': { name: 'Кукурузная каша', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-corn', 150), I('p-milk', 300), I('p-butter', 10)] },
   'b-fried-egg': { name: 'Яичница с венгерской колбасой', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-egg', 4), I('p-venger', 100)] },
@@ -172,7 +172,7 @@ const RECIPES = {
   'b-draniki-garlic': { name: 'Драники с чесночной сметаной', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-potato', 600), I('p-egg', 1), I('p-flour', 40), I('p-smetana-cup', 60), I('m-garlic', 5)] },
   'b-omelet-eggplant': { name: 'Омлет с баклажаном и перцем', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-egg', 4), I('p-milk', 100), I('m-eggplant', 150), I('m-pepper-red', 100), I('m-onion-red', 50)] },
   'b-stars-milk': { name: 'Молочный суп со звёздочками', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-stars', 100), I('p-milk', 400), I('p-butter', 10)] },
-  'b-caviar-omelet': { name: 'Праздничный омлет с красной икрой', type: 'day', keepDays: 1, note: 'Не дёшево, на праздник. ' + ASSUMED, ingredients: [I('p-egg', 4), I('p-milk', 100), I('p-butter', 10), I('p-caviar', 60)] },
+  'b-caviar-omelet': { treat: true, name: 'Праздничный омлет с красной икрой', type: 'day', keepDays: 1, note: 'Не дёшево, на праздник. ' + ASSUMED, ingredients: [I('p-egg', 4), I('p-milk', 100), I('p-butter', 10), I('p-caviar', 60)] },
   'b-kefir-blini-juice': { name: 'Блины на кефире с соком', type: 'day', keepDays: 1, note: 'Сок выпить за 2 дня. ' + ASSUMED, ingredients: [I('p-flour', 120), I('p-kefir0', 250), I('p-egg', 2), I('p-soda', 3), I('p-butter', 10), I('p-juice', 400)] },
   'b-egg-cold': { name: 'Яйца вкрутую с сыром Янтарь и колбасой', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-egg', 4), I('p-yantar', 80), I('p-venger', 60)] },
 };

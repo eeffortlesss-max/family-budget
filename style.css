@@ -418,3 +418,29 @@ html[data-design="sakura"] { --bg-grad: radial-gradient(120% 50% at 80% 0%, rgba
 .hero.neg { background: linear-gradient(150deg, #A8362D 0%, #5A1A1C 100%); }
 
 button.pick .pick-price { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- «Продукты»: цены, поиск, фильтры ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.meal-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.price-chip { flex: none; background: var(--soft); color: var(--accent); border-radius: 999px; padding: 4px 10px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hero-day .bar { margin: 10px 0 8px; background: rgba(0,0,0,.28); }
+.hero-day .bar i { background: var(--hero-text); }
+.food-tools { display: grid; gap: 10px; margin: 0 0 12px; }
+.food-search input { width: 100%; min-height: 48px; border-radius: 14px; font-size: 16px; background: var(--soft); color: var(--text); border: 1px solid var(--border); padding: 0 14px; -webkit-appearance: none; appearance: none; }
+.food-search input::placeholder { color: var(--muted); opacity: 1; }
+.food-search input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.chips-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip-btn { background: var(--soft); color: var(--muted); border: 1px solid var(--border); border-radius: 999px; min-height: 44px; padding: 8px 16px; font-size: 15px; font-weight: 500; }
+.chip-btn.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+.food-row .warn-text { font-size: 13px; }
+button.pick .pick-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; }
+button.pick .pick-head b { min-width: 0; overflow-wrap: break-word; }
+button.pick .pick-head .pick-price { flex: none; white-space: nowrap; }
+/* Названия в списке покупок не рвём посреди слова */
+.shop-row .title, .food-row .title { overflow-wrap: normal; word-break: normal; }
+.shop-row .title span, .food-row .title span { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+.shop-row .title { align-items: flex-start; }
+@media (max-width: 360px) {
+  .shop-row { gap: 8px; }
+  .shop-row .store-badge { display: none; } /* на узком экране названию нужнее место; магазин виден в каталоге */
+}
