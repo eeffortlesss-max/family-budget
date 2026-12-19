@@ -91,6 +91,31 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
       }
     }
   }
+  // «Бюджет → Динамика»: 12 месяцев данных, в том числе огромные суммы и отрицательный остаток
+  await p.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('family-budget-v1')); const now = new Date();
+    const mk = (back) => { const x = new Date(now.getFullYear(), now.getMonth() - back, 10); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-10`; };
+    for (let i = 0; i < 12; i++) {
+      const big = i % 4 === 0; // каждый четвёртый месяц — огромные суммы
+      d.entries.push({ id: 'ov-i' + i, type: 'income', amount: big ? 987654321 : 900000 + i * 70000, category: 'зарплата', who: 'Александр-Константин', date: mk(i), createdAt: 1 });
+      d.entries.push({ id: 'ov-e' + i, type: 'expense', amount: big ? 1234567890 : 1500000 + i * 90000, category: 'Очень-длинная-категория-без-пробелов-для-проверки', who: 'Александр-Константин', date: mk(i), createdAt: 1 });
+      d.entries.push({ id: 'ov-s' + i, type: 'saving', amount: 300000 + i * 10000, category: 'Накопление', who: '', date: mk(i), createdAt: 1 });
+    }
+    localStorage.setItem('family-budget-v1', JSON.stringify(d));
+  });
+  await p.reload(); await p.waitForSelector('.hero');
+  for (const width of [320, 360, 390]) {
+    await p.setViewportSize({ width, height: 800 });
+    for (const design of ['matcha', 'graphite', 'sakura']) {
+      await p.evaluate((d) => { localStorage.setItem('design', d); document.documentElement.dataset.design = d; }, design);
+      await p.click('[data-tab=budget]'); await p.click('[data-bview=dyn]');
+      for (const n of [3, 6, 12]) {
+        await p.click(`[data-dyn="${n}"]`); await p.waitForTimeout(80);
+        const bad = await audit();
+        ok(bad.length === 0, `${width}px, ${design}, «Динамика» ${n} мес.` + (bad.length ? ': ' + bad.slice(0, 6).join(' ; ') : ''));
+      }
+    }
+  }
   // окно «+» и «Продукты»
   await p.setViewportSize({ width: 320, height: 800 });
   await p.click('[data-tab=home]'); await p.click('#add-btn'); await p.fill('#amount', '99999999999');

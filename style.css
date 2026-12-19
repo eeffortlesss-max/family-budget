@@ -368,4 +368,4 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: 
 .legend .lg.inc { background: var(--ok); } .legend .lg.exp { background: var(--bad-fill); }
 .analysis ul { margin: 0; padding-left: 18px; } .analysis li { margin: 8px 0; line-height: 1.4; overflow-wrap: anywhere; }
 .tbl-wrap { overflow-x: auto; margin-top: 8px; }
-.mtable { width: 100%; border-collapse: collapse; font-size: 13px; } .mtable th, .mtable td { padding: 6px 4px; text-align: right; white-space: nowrap; } .mtable th:first-child, .mtable td:first-child { text-align: left; } .mtable th { color: var(--muted); font-weight: 600; }
+.mtable { width: 100%; border-collapse: collapse; font-size: clamp(10px, 3.1vw, 13px); } .mtable th, .mtable td { padding: 6px 3px; text-align: right; white-space: nowrap; } .mtable th:first-child, .mtable td:first-child { text-align: left; } .mtable th { color: var(--muted); font-weight: 600; }

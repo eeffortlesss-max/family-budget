@@ -269,7 +269,9 @@ export async function start(store) {
     const lines = insightLines(a, money, nm);
     const maxTop = a.top[0]?.spent || 1;
     const topRows = a.top.map((c) => `<div class="chart-row"><span><i class="mini">${iconFor(c.category)}</i> ${esc(c.category)}</span><div class="bar"><i style="width:${Math.round((c.spent / maxTop) * 100)}%"></i></div><span class="amt">${Math.round(c.share * 100)}%</span></div>`).join('');
-    const table = rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${money(r.income)}</td><td>${money(r.expense)}</td><td class="${r.left < 0 ? 'negative' : ''}">${money(r.left)}</td></tr>`).join('');
+    // В таблице суммы целыми и без валюты (она в заголовке), чтобы строка помещалась на узком экране
+    const whole = (cents) => Math.round(cents / 100).toLocaleString('ru-RU');
+    const table = rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${whole(r.income)}</td><td>${whole(r.expense)}</td><td class="${r.left < 0 ? 'negative' : ''}">${whole(r.left)}</td></tr>`).join('');
     return `${head}
       <h2>Доходы и расходы</h2>
       <div class="card"><div class="legend"><span><i class="lg inc"></i>Доход</span><span><i class="lg exp"></i>Расход</span></div>${incomeExpenseChart(rows)}</div>
@@ -277,7 +279,7 @@ export async function start(store) {
       <div class="card">${balanceChart(rows)}<div class="muted center bl-sub">Итого за период: <b class="${a.left < 0 ? 'negative' : ''}">${money(a.left)}</b></div></div>
       <h2>Анализ за ${state.dynMonths} мес.</h2>
       <div class="card analysis"><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${topRows ? `<h3 class="group">Главные категории расходов</h3>${topRows}` : ''}</div>
-      <details class="card"><summary>Цифры по месяцам</summary><div class="tbl-wrap"><table class="mtable"><tr><th>Мес.</th><th>Доход</th><th>Расход</th><th>Остаток</th></tr>${table}</table></div></details>`;
+      <details class="card"><summary>Цифры по месяцам${state.settings.currency ? ', ' + esc(state.settings.currency) : ''}</summary><div class="tbl-wrap"><table class="mtable"><tr><th>Мес.</th><th>Доход</th><th>Расход</th><th>Остаток</th></tr>${table}</table></div></details>`;
   }
 
   function budgetScreen() {
