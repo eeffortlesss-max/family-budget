@@ -94,6 +94,7 @@ export async function start(store) {
     pulse: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>',
     ticket: '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
     dots: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
     dollar: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
     euro: '<circle cx="12" cy="12" r="10"/><path d="M15.5 8.5a5 5 0 1 0 0 7"/><path d="M7 11h6M7 13.5h6"/>',
     fuel: '<line x1="3" x2="15" y1="22" y2="22"/><line x1="4" x2="14" y1="9" y2="9"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/>',
@@ -105,7 +106,7 @@ export async function start(store) {
   const ICONS = [
     [/мия|кошк|котик|питомец/i, 'cat', 30], [/учеб|учён|универ|школ|курс|репетитор/i, 'book', 270],
     [/микроволн|рассроч|техник|телевиз|холодил/i, 'microwave', 210], [/аренд|квартир|коммун|жиль|ипотек|\bдом\b/i, 'home', 250],
-    [/связь|интернет|телефон|мобильн/i, 'phone', 190], [/продукт|еда|магазин|супермаркет/i, 'cart', 145],
+    [/связ|интернет|телефон|мобильн/i, 'phone', 190], [/продукт|еда|магазин|супермаркет/i, 'cart', 145],
     [/бензин|топлив|заправ/i, 'fuel', 25], [/транспорт|авто|машин|такси|проезд/i, 'bus', 215],
     [/здоров|аптек|врач|медиц|лекарств/i, 'pulse', 355], [/одежд|обув/i, 'shirt', 285],
     [/развлеч|кино|отдых|путеш|отпуск|игр/i, 'ticket', 320], [/кафе|ресторан|обед|кофе/i, 'coffee', 28],
@@ -223,7 +224,7 @@ export async function start(store) {
           <div class="sum ${esc(e.type)}">${e.type === 'income' ? '+' : e.type === 'saving' ? '→' : '−'}${money(e.amount)}</div>
           <span class="edit-hint" aria-hidden="true">${icon('pencil', 15)}</span>
         </div>`).join('')
-      : `<div class="empty"><div class="empty-ico" aria-hidden="true">${icon('sprout', 40)}</div><b>Здесь пока тихо</b><p class="muted">В этом месяце записей ещё нет. Добавьте первую трату или доход.</p><button data-open-add>Добавить трату</button></div>`;
+      : `<div class="empty"><div class="empty-ico" aria-hidden="true">${icon('receipt', 40)}</div><b>Здесь пока тихо</b><p class="muted">В этом месяце записей ещё нет. Добавьте первую трату или доход.</p><button data-open-add>Добавить трату</button></div>`;
     const noteLeft = t.left < 0 ? 'Расходы больше доходов. Давайте притормозим' : t.income === 0 && t.expense === 0 ? 'Добавьте доходы, и мы посчитаем остаток' : 'Можно спокойно планировать';
     const pct = Math.round(sp.ratio * 100);
     const ringBlock = sp.target
