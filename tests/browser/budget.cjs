@@ -39,6 +39,8 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.waitForSelector('.hero');
   const heroText = async () => (await text('.hero')).replace(/\u00A0/g, ' ');
 
+  await p.waitForFunction(() => /25,90/.test(document.querySelector('.rates')?.textContent.replace(/\u00A0/g, ' ') || ''));
+  ok(true, 'цена А-95 25,90 подтянулась из fuel.json сама');
   console.log('Курс на Главной и категории');
   ok(/16,35/.test(await text('.rates')), 'на Главной виден курс 16,35');
   ok((await store()).settings.v2 === true, 'настройки переведены на новый набор (v2)');
@@ -125,7 +127,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.waitForTimeout(300);
   await p.click('[data-tab=home]');
   const strip = (await text('.rates')).replace(/\u00A0/g, ' ');
-  ok(/17,80/.test(strip) && /21,50/.test(strip) && /16,35/.test(strip), 'на Главной: курс $, € и бензин А-95: ' + strip.replace(/\s+/g, ' '));
+  ok(/17,80/.test(strip) && /25,90/.test(strip) && /16,35/.test(strip), 'на Главной: курс $, € и бензин А-95 автоматически (25,90, а не вписанные 21,50): ' + strip.replace(/\s+/g, ' '));
   await p.click('#add-btn');
   ok((await p.$$eval('#amt-cur option', (o) => o.map((x) => x.value))).join() === 'PRB,USD,EUR', 'в списке валют появился евро');
   await p.click('#cancel-btn');

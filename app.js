@@ -98,6 +98,15 @@ export async function start(store) {
   const SYMBOL = { USD: '$', EUR: '€' };
   const rates = () => ({ ...DEFAULT_SETTINGS.rates, ...(state.settings.rates || {}) }); // копеек за 1 $ / 1 €
   const mandatory = () => state.settings.mandatory || {};
+  // Цена бензина А-95: сначала автоматическая (fuel.json на сайте обновляется раз в день с сайта Шерифа), иначе введённая вручную
+  const fuelNow = () => (state.fuelAuto?.a95 > 0 ? state.fuelAuto : (state.settings.fuel || {}));
+  async function loadFuel() {
+    try {
+      const res = await fetch('./fuel.json', { cache: 'no-cache' });
+      const f = res.ok ? await res.json() : null;
+      if (f && f.a95 > 0) { state.fuelAuto = f; if (state.tab === 'home' || state.tab === 'settings') render(); }
+    } catch (e) { /* нет сети: останется введённая вручную цена */ }
+  }
   // Категории: обязательные всегда первыми, дальше остальные в своём порядке
   const orderedCats = (extra) => {
     const cats = [...state.settings.categories]; if (extra && !cats.includes(extra)) cats.push(extra);
@@ -198,7 +207,7 @@ export async function start(store) {
 
   // Полоска «курс и бензин» на Главной (по нажатию — в Настройки, где их меняют)
   function ratesStrip() {
-    const r = rates(); const fuel = state.settings.fuel || {};
+    const r = rates(); const fuel = fuelNow();
     const old = daysAgo(r.updated) >= 7 || (fuel.a95 > 0 && daysAgo(fuel.updated) >= 7); // данные старше недели
     const cell = (label, kop, hint) => `<span class="rate"><small>${label}</small><b>${kop ? rateText(kop) : '—'}</b>${hint ? `<small>${hint}</small>` : ''}</span>`;
     return `<button class="rates ${old ? 'old' : ''}" data-go="settings" aria-label="Курсы валют и бензин. Нажмите, чтобы изменить">
@@ -315,10 +324,11 @@ export async function start(store) {
           <input id="set-usd" inputmode="decimal" value="${toInput(rates().USD)}" placeholder="например 16,35"></label>
         <label class="field">1 € = сколько ${esc(s.currency || '')}
           <input id="set-eur" inputmode="decimal" value="${toInput(rates().EUR)}" placeholder="пока не задан"></label>
-        <label class="field">Бензин А-95, цена за литр
-          <input id="set-a95" inputmode="decimal" value="${toInput((s.fuel || {}).a95)}" placeholder="например 21,50"></label>
+        <label class="field">Бензин А-95, цена за литр (запасная, если автоматическая не загрузилась)
+          <input id="set-a95" inputmode="decimal" value="${toInput((s.fuel || {}).a95)}" placeholder="например 25,90"></label>
+        ${state.fuelAuto ? `<div class="muted">Сейчас берётся автоматически с сайта Шерифа (Тирасполь): ${money(state.fuelAuto.a95)}, на ${esc(niceDate(state.fuelAuto.updated))}.</div>` : ''}
         <button id="save-rates">Сохранить курс и цену</button>
-        <div class="muted">${rates().updated ? 'Курс обновлён ' + esc(niceDate(rates().updated)) + '. ' : ''}Пока вводится вручную. Они видны на «Главной» сверху; через неделю там появится напоминание обновить.</div></div>
+        <div class="muted">${rates().updated ? 'Курс обновлён ' + esc(niceDate(rates().updated)) + '. ' : ''}Курс пока вводится вручную. Они видны на «Главной» сверху; через неделю там появится напоминание обновить.</div></div>
       <div class="card"><div class="muted">Оформление</div>
         <div class="design-pick">
           <button class="design-opt ${design() === 'warm' ? 'on' : ''}" data-design="warm"><span class="sw sw-warm"></span>Тёплое</button>
@@ -596,6 +606,7 @@ export async function start(store) {
 
   store.subscribe(reload); // любое изменение данных — перерисовать экран
   await reload();
+  loadFuel(); // цена бензина с сайта (без ожидания: если сети нет, просто не обновится)
 }
 
 // Регистрируем сервис-воркер (офлайн-режим и установка на экран).
