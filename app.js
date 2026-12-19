@@ -242,7 +242,7 @@ export async function start(store) {
     const cur = esc(state.settings.currency || '');
     const foot = old ? 'Данные устарели, проверьте настройки' : `${ratesAutoOn() || state.fuelAuto ? 'Обновляется само' : 'Введено вручную'}${r.updated ? ` · от ${esc(niceDate(r.updated))}` : ''}`;
     return `<button class="rates-card ${old ? 'old' : ''}" data-go="settings" aria-label="Курсы валют и бензин. Нажмите, чтобы изменить">
-      <div class="rt-row">${tile('USD', r.USD, cur)}${tile('EUR', r.EUR, cur)}${tile(`${icon('fuel', 14)}А-95`, fuel.a95, `${cur} за литр`)}</div>
+      <div class="rt-row">${tile('USD', r.USD, cur)}${tile('EUR', r.EUR, cur)}${tile(`${icon('fuel', 14)}А-95`, fuel.a95, `${cur}/л`)}</div>
       <div class="rt-foot"><i></i>${foot}</div></button>`;
   }
   // Красный блок на Главной: какие категории уже у лимита
@@ -281,7 +281,8 @@ export async function start(store) {
     const mand = names.filter((n) => mandatory()[n]); const rest = names.filter((n) => !mandatory()[n]);
     const group = (title, list) => (list.length ? `<h3 class="group">${title}</h3><div class="card cat-list">${list.map(row).join('')}</div>` : '');
     return `${header('Бюджет', 'Лимиты по категориям')}
-      <div class="budget-sum"><div class="bstat"><small>Расходы</small><b>${money(t.expense)}</b></div><div class="bstat"><small>Доходы</small><b>${money(t.income)}</b></div><div class="bstat"><small>Осталось</small><b class="${t.left < 0 ? 'negative' : ''}">${money(t.left)}</b></div></div>
+      <div class="card budget-line"><div class="bl-main"><span>Осталось</span><b class="${t.left < 0 ? 'negative' : ''}">${money(t.left)}</b></div>
+        <div class="muted bl-sub">Расходы ${money(t.expense)} · Доходы ${money(t.income)}</div></div>
       ${group('Обязательные', mand)}${group('Остальные', rest)}
       <p class="muted center hint">Нажмите на категорию, чтобы задать лимит или сумму</p>`;
   }
@@ -386,6 +387,16 @@ export async function start(store) {
 
   const screens = { home: homeScreen, budget: budgetScreen, savings: savingsScreen, food: () => food.render(), settings: settingsScreen };
 
+  // Числа не должны вылезать за рамки: если не помещаются, уменьшаем шрифт (до 10px). Блоки заранее без переноса и с обрезкой.
+  const FIT = '.big, .bl-main b, .bstat b, .rt b, .cr-sum, .entry .sum, .shop-row .price, .chart-row .amt, .mid, .stat b, .chip, .rest-row b';
+  function fitText(root = view) {
+    root.querySelectorAll(FIT).forEach((el) => {
+      el.style.fontSize = '';
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      while (el.scrollWidth > el.clientWidth + 1 && size > 10) { size -= 1; el.style.fontSize = `${size}px`; }
+    });
+  }
+  window.addEventListener('resize', () => fitText());
   function render() {
     // Если валюта ещё не выбрана — сначала отправляем в настройки.
     if (!state.settings.currency && state.tab !== 'settings') state.tab = 'settings';
@@ -395,6 +406,7 @@ export async function start(store) {
     view.innerHTML = screens[state.tab]();
     if (focusSel) view.querySelector(focusSel)?.focus();
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
+    fitText();
     document.getElementById('add-btn').hidden = state.tab === 'food'; // на «Продуктах» плавающий «+» закрывает галочки
   }
 
@@ -628,7 +640,9 @@ export async function start(store) {
   dlg.addEventListener('close', () => { dlg.classList.remove('kb'); dlg.style.marginBottom = ''; dlg.style.maxHeight = ''; });
   // Поле, в которое нажали, прокручиваем в видимую часть
   dlg.addEventListener('focusin', (ev) => { setTimeout(() => { fitDialog(); ev.target.scrollIntoView?.({ block: 'nearest' }); }, 300); });
-  document.getElementById('add-btn').addEventListener('click', openAdd);
+  const addBtn = document.getElementById('add-btn');
+  // Нажатие: крестик делает пол-оборота, и сразу открывается окно (задержка полторы десятых секунды, чтобы анимацию было видно)
+  addBtn.addEventListener('click', () => { addBtn.classList.add('go'); setTimeout(() => { addBtn.classList.remove('go'); openAdd(); }, 160); });
   document.getElementById('cancel-btn').addEventListener('click', () => dlg.close());
   delBtn.addEventListener('click', async () => {
     const e = state.entries.find((x) => x.id === editingId);

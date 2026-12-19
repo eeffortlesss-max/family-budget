@@ -142,6 +142,11 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.click('#cancel-btn');
 
   console.log('Оформления, компактный бюджет, клавиатура при смене типа');
+  const fabCss = await p.$eval('#add-btn', (e) => { const c = getComputedStyle(e); return { img: c.backgroundImage, anim: getComputedStyle(e, '::before').content }; });
+  ok(fabCss.img === 'none' && fabCss.anim === 'none', 'кнопка «+» плоская: без градиента-глянца и без кольца');
+  await p.click('#add-btn', { noWaitAfter: true });
+  ok(await p.evaluate(() => document.getElementById('add-btn').classList.contains('go')), 'при нажатии крестик запускает анимацию');
+  await p.waitForSelector('#add-dialog[open]'); await p.click('#cancel-btn');
   ok(/maximum-scale=1/.test(await p.$eval('meta[name=viewport]', (m) => m.content)) && (await p.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === 'manipulation', 'увеличение двойным нажатием выключено');
   await p.click('[data-tab=settings]');
   const designs = await p.$$eval('.design-opt', (b) => b.map((x) => x.dataset.design));
@@ -171,6 +176,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   // окно «+»: страница под ним закреплена и после закрытия возвращается на то же место
   await p.evaluate(() => scrollTo(0, 200));
   await p.click('#add-btn');
+  await p.waitForSelector('#add-dialog[open]');
   ok(await p.evaluate(() => document.body.classList.contains('locked') && document.body.style.top === '-200px'), 'пока окно открыто, страница под ним закреплена');
   await p.click('#cancel-btn');
   await p.waitForTimeout(100);

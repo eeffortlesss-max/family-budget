@@ -114,9 +114,9 @@ button.ghost:active { background: var(--soft); }
 .stat:last-child { border-bottom: 0; }
 .stat.total { font-size: 18px; font-weight: 700; }
 .stat b { overflow-wrap: anywhere; text-align: right; }
-.chart-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 92px; gap: 10px; align-items: center; margin: 10px 0; font-size: 14px; }
+.chart-row { display: grid; grid-template-columns: minmax(0, 104px) minmax(24px, 1fr) auto; gap: 10px; align-items: center; margin: 10px 0; font-size: 14px; }
 .chart-row .bar { margin: 0; }
-.chart-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-row > span { overflow-wrap: anywhere; }
 .chart-row i { font-style: normal; }
 .chart-row .amt { font-weight: 700; text-align: right; font-size: 13px; }
 
@@ -128,16 +128,16 @@ button.round { width: 48px; padding: 0; border-radius: 50%; font-size: 24px; lin
 button:disabled { opacity: .55; }
 .empty button, .card > button, .card > .row { max-width: 100%; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.fab { position: fixed; right: 18px; bottom: calc(78px + env(safe-area-inset-bottom)); width: 62px; height: 62px; border-radius: 50%; padding: 0; z-index: 5; display: flex; align-items: center; justify-content: center;
-  color: var(--on-accent); border: 0;
-  background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--accent) 55%, white) 0%, var(--accent) 55%, color-mix(in srgb, var(--accent) 75%, black) 100%);
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 1px 0 rgba(255,255,255,.45), inset 0 -3px 6px rgba(0,0,0,.14); }
-/* тонкое кольцо вокруг кнопки, медленно «дышит» */
-.fab::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent); animation: fab-breathe 3.2s ease-in-out infinite; pointer-events: none; }
-.fab svg { transition: transform .25s var(--ease); }
-.fab:active { transform: scale(.94); } .fab:active svg { transform: rotate(90deg); }
-@keyframes fab-breathe { 0%, 100% { transform: scale(.96); opacity: .75; } 50% { transform: scale(1.1); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .fab::before { animation: none; } }
+.fab { position: fixed; right: 18px; bottom: calc(78px + env(safe-area-inset-bottom)); width: 58px; height: 58px; border-radius: 18px; padding: 0; z-index: 5; display: flex; align-items: center; justify-content: center;
+  border: 0; color: var(--on-accent); background: var(--accent);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 58%, black); transition: transform .12s var(--ease), box-shadow .12s var(--ease); }
+/* плоская кнопка без глянца; при нажатии «вдавливается» вниз */
+.fab:active { transform: translateY(3px); box-shadow: 0 1px 0 color-mix(in srgb, var(--accent) 58%, black); }
+/* плюс повёрнут на 45°: получается крестик; при нажатии делает пол-оборота */
+.fab svg { transform: rotate(45deg); }
+.fab.go svg { animation: fab-spin .4s var(--ease); }
+@keyframes fab-spin { from { transform: rotate(45deg); } to { transform: rotate(225deg); } }
+@media (prefers-reduced-motion: reduce) { .fab.go svg { animation: none; } .fab { transition: none; } }
 body.locked { position: fixed; left: 0; right: 0; width: 100%; overflow: hidden; }
 .fab[hidden] { display: none; }
 
@@ -329,3 +329,23 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; min-height: 
 input[type="date"]::-webkit-calendar-picker-indicator { opacity: .7; }
 .bstat { flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 8px 10px; display: block; }
 .bstat small { display: block; color: var(--muted); font-size: 12px; } .bstat b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- Ничего не вылезает за рамки ----------
+   Числа не переносятся и при нехватке места уменьшаются сами (app.js: fitText); длинные слова переносятся. */
+.big, .bstat b, .rt b, .cr-sum, .entry .sum, .shop-row .price, .chart-row .amt, .mid, .stat b, .chip, .rest-row b { white-space: nowrap; overflow: hidden; max-width: 100%; }
+.big, .mid { overflow-wrap: normal; }
+.cr-sum { max-width: 44vw; }
+.chip { display: inline-flex; align-items: center; gap: 6px; }
+.title, .cr-name, .grow, .muted, .hero-note, .goal-msg, h1, h2, .hello { overflow-wrap: anywhere; min-width: 0; }
+.entry .sum, .shop-row .price { max-width: 42vw; }
+.shop-row .grow, .entry .grow, .food-row .grow { min-width: 0; }
+#tabs .t-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(9.5px, 3vw, 12px); }
+.cat-row > summary { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.rates-card .rt { overflow: hidden; } .rates-card .rt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bstat { overflow: hidden; }
+
+.budget-line { padding: 12px 16px; margin: 0 0 4px; }
+.bl-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .bl-main span { color: var(--muted); font-weight: 600; flex: none; }
+.bl-main b { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; }
+.bl-sub { font-size: 13px; margin-top: 2px; }
+.chart-row > span { min-width: 0; } .chart-row .amt { max-width: 36vw; }
