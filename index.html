@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Семейный бюджет</title>
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#F6F9F1">
+  <meta name="theme-color" content="#0A1A10">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Бюджет">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -69,6 +69,9 @@
 
   <!-- Окно «Продукты»: правка продукта и рецепта, замена блюда, добавление в список -->
   <dialog id="food-dialog"><span id="food-top" tabindex="-1"></span><div class="grab" aria-hidden="true"></div><div id="food-sheet"></div></dialog>
+
+  <!-- Окно подробностей: курс доллара, евро, бензин — у каждого своё -->
+  <dialog id="info-dialog"><div class="grab" aria-hidden="true"></div><div id="info-sheet"></div></dialog>
 
   <script type="module" src="app.js"></script>
 </body>

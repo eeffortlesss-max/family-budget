@@ -10,8 +10,8 @@ const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', '�
 // Защита от «грязного» текста: превращаем <, > и & в безопасные символы.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Три оформления: зелёное, чёрное, розовое. Выбранное помним в телефоне. Прежние названия переводим на ближайшие.
-const DESIGNS = [['matcha', 'Зелёное', '#F6F9F1'], ['graphite', 'Чёрное', '#0A0B0D'], ['sakura', 'Розовое', '#FEF6F7']];
+// Три ночных оформления: «Лес» (matcha), «Сияние» (graphite), «Океан» (sakura); ключи прежние, чтобы выбор не потерялся. Выбранное помним в телефоне. Прежние названия переводим на ближайшие.
+const DESIGNS = [['matcha', 'Лес', '#0A1A10'], ['graphite', 'Сияние', '#08101F'], ['sakura', 'Океан', '#06182A']];
 const design = () => {
   const saved = localStorage.getItem('design');
   if (DESIGNS.some((d) => d[0] === saved)) return saved;
@@ -51,6 +51,15 @@ export async function start(store) {
     const [y, m] = key.split('-').map(Number);
     return monthKey(new Date(y, m - 1 + delta, 1));
   };
+  // Смотрим ли мы сейчас прошлый месяц (не текущий)
+  const isPastMonth = () => state.month < monthKey(new Date());
+  // Дата для новой записи: в текущем месяце — сегодня, в другом — последний день того месяца,
+  // чтобы забытую запись можно было добавить «задним числом» в нужный месяц
+  const defaultDate = () => {
+    if (state.month === monthKey(new Date())) return todayStr();
+    const [y, m] = state.month.split('-').map(Number);
+    return `${state.month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+  };
   const monthTitle = () => {
     const [y, m] = state.month.split('-').map(Number);
     return `${MONTHS[m - 1]} ${y}`;
@@ -85,6 +94,8 @@ export async function start(store) {
     pulse: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>',
     ticket: '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
     dots: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    dollar: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
+    euro: '<circle cx="12" cy="12" r="10"/><path d="M15.5 8.5a5 5 0 1 0 0 7"/><path d="M7 11h6M7 13.5h6"/>',
     fuel: '<line x1="3" x2="15" y1="22" y2="22"/><line x1="4" x2="14" y1="9" y2="9"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/>',
     sprout: '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>',
   };
@@ -173,7 +184,8 @@ export async function start(store) {
       <button class="secondary round" data-month="-1" aria-label="Прошлый месяц">‹</button>
       <div class="month-name">${monthTitle()}</div>
       <button class="secondary round" data-month="1" aria-label="Следующий месяц">›</button>
-    </div>`;
+    </div>
+    ${isPastMonth() ? `<div class="past-note">${icon('pencil', 16)}<span>Прошлый месяц: записи можно добавлять и менять, итоги пересчитаются</span></div>` : ''}`;
 
   // Вкладка «Продукты» живёт в food-ui.js; ей нужны только эти помощники.
   const food = createFoodUI({
@@ -239,12 +251,32 @@ export async function start(store) {
     const r = rates(); const fuel = fuelNow();
     // Предупреждаем только если данные застряли: автоматические — старше 3 дней (сайт не обновляется), ручные — старше недели
     const old = daysAgo(r.updated) >= (ratesAutoOn() ? 3 : 7) || (fuel.a95 > 0 && daysAgo(fuel.updated) >= (state.fuelAuto ? 3 : 7));
-    const tile = (label, kop, sub) => `<div class="rt"><span class="rt-k">${label}</span><b>${kop ? rateText(kop) : '—'}</b><small>${sub}</small></div>`;
+    // Каждая плитка — отдельная кнопка: открывает своё окно с подробностями
+    const tile = (kind, label, kop, sub, name) => `<button class="rt" data-info="${kind}" aria-label="${name}: подробнее"><span class="rt-k">${label}</span><b>${kop ? rateText(kop) : '—'}</b><small>${sub}</small></button>`;
     const cur = esc(state.settings.currency || '');
     const foot = old ? 'Данные устарели, проверьте настройки' : `${ratesAutoOn() || state.fuelAuto ? 'Обновляется само' : 'Введено вручную'}${r.updated ? ` · от ${esc(niceDate(r.updated))}` : ''}`;
-    return `<button class="rates-card ${old ? 'old' : ''}" data-go="settings" aria-label="Курсы валют и бензин. Нажмите, чтобы изменить">
-      <div class="rt-row">${tile('USD', r.USD, cur)}${tile('EUR', r.EUR, cur)}${tile(`${icon('fuel', 14)}А-95`, fuel.a95, `${cur}/л`)}</div>
-      <div class="rt-foot"><i></i>${foot}</div></button>`;
+    return `<div class="rates-card ${old ? 'old' : ''}">
+      <div class="rt-row">${tile('usd', `${icon('dollar', 14)}USD`, r.USD, cur, 'Доллар')}${tile('eur', `${icon('euro', 14)}EUR`, r.EUR, cur, 'Евро')}${tile('fuel', `${icon('fuel', 14)}А-95`, fuel.a95, `${cur}/л`, 'Бензин А-95')}</div>
+      <div class="rt-foot"><i></i>${foot}</div></div>`;
+  }
+  // Окно с подробностями: у доллара, евро и бензина своё
+  function openInfo(kind) {
+    const r = rates(); const m = ratesManual(); const a = state.ratesAuto; const f = fuelNow();
+    const cur = esc(state.settings.currency || '');
+    const row = (k, v) => `<div class="info-row"><span>${k}</span><b>${v}</b></div>`;
+    let title, big, rowsHtml;
+    if (kind === 'fuel') {
+      title = `${icon('fuel', 22)} Бензин А-95`; big = `${f.a95 ? rateText(f.a95) : '—'} <small>${cur}/л</small>`;
+      rowsHtml = row('Обновлено', f.updated ? esc(niceDate(f.updated)) : '—') + row('Источник', state.fuelAuto ? 'sheriff.md, Тирасполь' : 'введено вручную');
+    } else {
+      const k = kind === 'eur' ? 'EUR' : 'USD'; const off = ratesAutoOn() ? (k === 'EUR' ? a.EUR : a.USD) : 0;
+      title = `${icon(kind === 'eur' ? 'euro' : 'dollar', 22)} ${kind === 'eur' ? 'Евро' : 'Доллар'}`; big = `${r[k] ? rateText(r[k]) : '—'} <small>${cur}</small>`;
+      rowsHtml = (off > 0 ? row('Официальный курс', rateText(off)) + row('Ваша надбавка', rateText(m.markup || 0)) : '')
+        + row('Обновлено', r.updated ? esc(niceDate(r.updated)) : '—') + row('Источник', off > 0 ? 'cbpmr.net, официальный курс' : 'введено вручную');
+    }
+    document.getElementById('info-sheet').innerHTML = `<h2 class="info-title">${title}</h2><div class="info-big">${big}</div><div class="info-rows">${rowsHtml}</div>
+      <div class="row sticky-actions"><button type="button" class="secondary" data-info-close>Закрыть</button><button type="button" data-info-edit>Изменить</button></div>`;
+    document.getElementById('info-dialog').showModal();
   }
   // Красный блок на Главной: какие категории уже у лимита
   function limitCard() {
@@ -301,7 +333,7 @@ export async function start(store) {
       return `<details class="cat-row ${hot ? 'is-hot' : ''} ${m ? 'is-mand' : ''}" data-cat="${esc(name)}" ${state.openCats.has(name) ? 'open' : ''}>
         <summary data-cat-sum="${esc(name)}">${iconFor(name)}<span class="cr-name">${esc(name)}</span><span class="cr-sum">${right}</span>
           <div class="bar"><i class="${hot ? 'over' : s.state}" style="width:${Math.min(100, Math.round(s.ratio * 100))}%"></i></div></summary>
-        <div class="cat-body">${note}
+        <div class="cat-body">${note}${catEntries(name)}
           ${m ? `<label class="field">Сумма в месяц (вычитается автоматически)
             <input data-mand-amount="${esc(name)}" inputmode="decimal" value="${toInput(m.amount)}" placeholder="например 3000"></label>`
     : `<label class="field">Лимит на месяц
@@ -316,6 +348,17 @@ export async function start(store) {
         <div class="muted bl-sub">Расходы ${money(t.expense)} · Доходы ${money(t.income)}</div></div>
       ${group('Обязательные', mand)}${group('Остальные', rest)}
       <p class="muted center hint">Нажмите на категорию, чтобы задать лимит или сумму</p>`;
+  }
+
+  // Записи месяца по одной категории (внутри «Бюджета»): нажал — открылось окно правки
+  function catEntries(name) {
+    const list = sortEntries(state.entries.filter((e) => e.category === name && e.date.startsWith(state.month)));
+    if (!list.length) return '';
+    return `<div class="mini-list">${list.map((e) => `<div class="mini-entry" data-edit="${esc(e.id)}" role="button" tabindex="0" aria-label="Изменить запись: ${esc(name)}, ${esc(niceDate(e.date))}">
+      <b class="${esc(e.type)}">${e.type === 'income' ? '+' : e.type === 'saving' ? '→' : '−'}${money(e.amount)}</b>
+      <span class="me-ico" aria-hidden="true">${icon('pencil', 14)}</span>
+      <span class="me-meta">${esc(niceDate(e.date))} · ${esc(e.who)}</span>
+    </div>`).join('')}</div>`;
   }
 
   function bigGoalCard() {
@@ -419,7 +462,7 @@ export async function start(store) {
   const screens = { home: homeScreen, budget: budgetScreen, savings: savingsScreen, food: () => food.render(), settings: settingsScreen };
 
   // Числа не должны вылезать за рамки: если не помещаются, уменьшаем шрифт (до 10px). Блоки заранее без переноса и с обрезкой.
-  const FIT = '.big, .bl-main b, .bstat b, .rt b, .cr-sum, .entry .sum, .shop-row .price, .chart-row .amt, .mid, .stat b, .chip, .rest-row b';
+  const FIT = '.big, .bl-main b, .bstat b, .rt b, .cr-sum, .entry .sum, .shop-row .price, .chart-row .amt, .mid, .stat b, .chip, .rest-row b, .mini-entry b';
   function fitText(root = view) {
     root.querySelectorAll(FIT).forEach((el) => {
       el.style.fontSize = '';
@@ -450,6 +493,7 @@ export async function start(store) {
     if (row) { openEdit(row.dataset.edit); return; }
     const el = ev.target.closest('button');
     if (!el) return;
+    if (el.dataset.info) { openInfo(el.dataset.info); return; }
     if (el.dataset.bview) { state.bview = el.dataset.bview; render(); return; }
     if (el.dataset.dyn) { state.dynMonths = Number(el.dataset.dyn); render(); return; }
     if (el.dataset.go) { state.tab = el.dataset.go; render(); return; }
@@ -583,6 +627,13 @@ export async function start(store) {
     // Если содержимое окна помещается целиком, свайп внутри окна вообще ничего не должен прокручивать
     d.addEventListener('touchmove', (ev) => { if (d.scrollHeight <= d.clientHeight + 1) ev.preventDefault(); }, { passive: false });
   });
+  // Окно подробностей курса/бензина: «Закрыть» и «Изменить» (ведёт в Настройки)
+  document.getElementById('info-dialog').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button'); const d = ev.currentTarget;
+    if (b?.hasAttribute('data-info-close')) d.close();
+    if (b?.hasAttribute('data-info-edit')) { d.close(); state.tab = 'settings'; render(); }
+    if (ev.target === d) d.close(); // нажатие на тёмный фон вокруг окна
+  });
   const dlg = document.getElementById('add-dialog');
   const amountEl = document.getElementById('amount');
   const curEl = document.getElementById('amt-cur');
@@ -633,7 +684,7 @@ export async function start(store) {
     editingId = null;
     titleEl.textContent = 'Новая запись'; delBtn.hidden = true;
     fillLists();
-    document.getElementById('date').value = todayStr();
+    document.getElementById('date').value = defaultDate();
     amountEl.value = ''; errEl.hidden = true;
     fillCurrencies(); showEquivalent();
     document.querySelector('input[name=type][value=expense]').checked = true; // каждый раз начинаем с «Трата»
