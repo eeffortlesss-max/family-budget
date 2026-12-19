@@ -9,6 +9,27 @@ export function parseAmount(text) {
   return cents > 0 ? cents : null;
 }
 
+// Настройки по умолчанию (общие для локального и облачного хранилища).
+// mandatory — обязательные траты: каждый месяц резервируются автоматически (сумма в копейках ПМР рублей).
+//   from/to — необязательные границы действия, 'ГГГГ-ММ' (для рассрочки).
+// rates — курс: сколько копеек PRB стоит 1 единица валюты (USD 16,35 -> 1635). 0 — курс не задан.
+// fuel — цена бензина за литр в копейках PRB, updated — когда обновляли.
+export const DEFAULT_SETTINGS = {
+  currency: null, // выбирается при первом запуске
+  limits: {}, // лимиты по категориям в копейках
+  goal: { monthlyAmount: 0 }, // сколько откладываем в месяц
+  bigGoal: { name: '', target: 0, date: '' }, // одна большая цель
+  who: ['Я', 'Вторая половинка'],
+  categories: ['аренда квартиры', 'оплата учебы', 'оплата связи', 'мия (кошка)', 'рассрочка микроволновка', 'продукты', 'транспорт', 'здоровье', 'одежда', 'развлечения', 'другое'],
+  mandatory: {
+    'аренда квартиры': { amount: 0 }, 'оплата учебы': { amount: 0 }, 'оплата связи': { amount: 0 }, 'мия (кошка)': { amount: 0 },
+    // Рассрочка на микроволновку: 399,84 каждый месяц, платежи с 28.11.2026 по 28.04.2027 (6 платежей)
+    'рассрочка микроволновка': { amount: 39984, from: '2026-11', to: '2027-04' },
+  },
+  rates: { USD: 1635, EUR: 0, updated: '2026-12-19' },
+  fuel: { a95: 0, updated: '' },
+};
+
 // Ключ месяца по местному времени: "2026-12".
 export function monthKey(date) {
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -20,31 +41,70 @@ function inMonth(entries, month) {
   return entries.filter((e) => e.date.startsWith(month));
 }
 
+// Какие обязательные траты действуют в этом месяце: { категория: сумма }.
+// Платёж без суммы (0) и вне границ from/to пропускается.
+export function mandatoryDue(mandatory, month) {
+  const due = {};
+  for (const [name, m] of Object.entries(mandatory || {})) {
+    if (!(m?.amount > 0)) continue;
+    if (m.from && month < m.from) continue;
+    if (m.to && month > m.to) continue;
+    due[name] = m.amount;
+  }
+  return due;
+}
+
 // Доходы, расходы и «осталось» за месяц. Накопления в расходы не входят.
-export function monthTotals(entries, month) {
+// Обязательные траты вычитаются автоматически: по такой категории считаем бóльшее из «заложено» и «записано»
+// (если вы уже записали оплату аренды, она не вычтется второй раз).
+export function monthTotals(entries, month, mandatory = {}) {
   let income = 0;
-  let expense = 0;
+  const spent = {};
   for (const e of inMonth(entries, month)) {
     if (e.type === 'income') income += e.amount;
-    if (e.type === 'expense') expense += e.amount;
+    if (e.type === 'expense') spent[e.category] = (spent[e.category] || 0) + e.amount;
   }
+  const due = mandatoryDue(mandatory, month);
+  let expense = 0;
+  for (const name of new Set([...Object.keys(spent), ...Object.keys(due)])) expense += Math.max(spent[name] || 0, due[name] || 0);
   return { income, expense, left: income - expense };
 }
 
 // Сколько потрачено по каждой категории с лимитом и цветом состояния.
-export function categoryStatus(entries, month, limits) {
+// У обязательной категории «лимит» — это заложенная сумма; тревога только если записали больше неё.
+export function categoryStatus(entries, month, limits, mandatory = {}) {
   const spent = {};
   for (const e of inMonth(entries, month)) {
     if (e.type === 'expense') spent[e.category] = (spent[e.category] || 0) + e.amount;
   }
-  const names = new Set([...Object.keys(spent), ...Object.keys(limits)]);
+  const due = mandatoryDue(mandatory, month);
+  const names = new Set([...Object.keys(spent), ...Object.keys(limits), ...Object.keys(due)]);
   return [...names].map((category) => {
     const s = spent[category] || 0;
-    const limit = limits[category] || 0;
+    const isMandatory = category in due;
+    const limit = isMandatory ? due[category] : (limits[category] || 0);
     const ratio = limit > 0 ? s / limit : 0;
-    const state = ratio > 1 ? 'over' : ratio >= 0.8 ? 'warn' : 'ok';
-    return { category, spent: s, limit, ratio, state };
+    const state = ratio > 1 ? 'over' : !isMandatory && ratio >= 0.8 ? 'warn' : 'ok';
+    return { category, spent: s, limit, ratio, state, mandatory: isMandatory };
   });
+}
+
+// Какие категории ПОСЛЕ новой траты стали хуже (ok -> warn/over или warn -> over): о них предупреждаем.
+export function newLimitAlerts(before, after) {
+  const rank = { ok: 0, warn: 1, over: 2 };
+  return after.filter((a) => {
+    const b = before.find((x) => x.category === a.category);
+    return rank[a.state] > rank[b ? b.state : 'ok'];
+  });
+}
+
+// Перевод суммы в валюте (в центах) в рубли ПМР (в копейках). rate — копеек PRB за 1 единицу валюты.
+export function toPrb(foreignCents, rate) {
+  return Math.round((foreignCents * rate) / 100);
+}
+// Обратно: сколько это в валюте (в центах). 0, если курс не задан.
+export function fromPrb(prbKop, rate) {
+  return rate > 0 ? Math.round((prbKop * 100) / rate) : 0;
 }
 
 // Сколько отложено за месяц относительно цели. ratio не больше 1 (для полосы).

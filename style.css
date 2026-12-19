@@ -272,3 +272,20 @@ button.pick b { font-weight: 600; } button.pick span { font-size: 14px; }
 #add-dialog.kb .seg em { width: 30px; height: 30px; }
 #add-dialog.kb .field { margin-top: 8px; }
 .seg input:checked + span em { background: rgba(255,255,255,.92); color: hsl(var(--th) 70% 34%); }
+
+/* Сумма и валюта в одной строке; пересчёт в рубли под ней */
+.amt-row { display: flex; gap: 8px; align-items: stretch; } .amt-row input { flex: 1; min-width: 0; } .amt-row select { flex: none; width: 104px; margin-top: 6px; }
+#amount-eq { display: block; margin-top: 6px; font-weight: 600; }
+/* Курсы и бензин на Главной */
+.rates { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; width: 100%; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 16px; padding: 10px 14px; margin: 0 0 12px; min-height: 44px; text-align: left; }
+.rates .rate { display: flex; flex-direction: column; line-height: 1.2; } .rates small { color: var(--muted); font-size: 12px; } .rates b { font-size: 16px; }
+.rates .rate-note { margin-left: auto; font-size: 12px; color: var(--muted); }
+.rates.old { border-color: var(--bad-fill); } .rates.old .rate-note { color: var(--bad); font-weight: 600; }
+/* Лимиты: у границы — красным */
+.cat.is-hot { border-color: var(--bad-fill); background: var(--bad-soft); } .cat.is-hot .spent { color: var(--bad); }
+.bar i.warn, .bar i.over { background: var(--bad-fill); }
+.tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--muted); vertical-align: middle; }
+.ok-text { color: var(--ok); } .check-line { display: flex; align-items: center; gap: 10px; margin-top: 12px; min-height: 44px; font-size: 14px; } .check-line input { width: 22px; height: 22px; }
+.alert-card { border-color: var(--bad-fill); background: var(--bad-soft); color: var(--bad); } .alert-card div { margin-top: 4px; }
+.app-alert { position: fixed; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 50; background: var(--bad-fill); color: #fff; border-radius: 16px; padding: 12px 16px; font-weight: 600; box-shadow: var(--shadow); }
+.app-alert[hidden] { display: none; }

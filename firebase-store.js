@@ -1,18 +1,10 @@
 // firebase-store.js — общее облачное хранилище на двоих. Методы те же, что у createLocalStore,
 // плюс вход по почте и код семьи. Файлы Firebase подгружаются с серверов Google.
 import { deepMerge, createPendingQueue } from './food-data.js';
+import { DEFAULT_SETTINGS } from './logic.js';
 
 const V = '10.14.1';
 const BASE = `https://www.gstatic.com/firebasejs/${V}`;
-
-const DEFAULT_SETTINGS = {
-  currency: null,
-  limits: {},
-  goal: { monthlyAmount: 0 },
-  bigGoal: { name: '', target: 0, date: '' },
-  who: ['Я', 'Вторая половинка'],
-  categories: ['продукты', 'транспорт', 'кафе', 'дом', 'дети', 'здоровье', 'другое'],
-};
 
 // Случайный код семьи из 10 символов (без похожих букв вроде 0/O и 1/I).
 function makeCode() {

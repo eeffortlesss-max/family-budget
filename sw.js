@@ -1,5 +1,5 @@
 // sw.js — «сервис-воркер»: запоминает файлы приложения, чтобы оно открывалось без интернета.
-const CACHE = 'family-budget-v7';
+const CACHE = 'family-budget-v8';
 const FILES = ['./', './index.html', './style.css', './app.js', './logic.js', './food-data.js', './food-ui.js', './store.js', './firebase-store.js', './firebase-config.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/sheriff.png'];
 // Файлы Firebase заранее кладём в кэш, чтобы приложение открылось без сети даже в первый раз.
 const SDK = ['app', 'auth', 'firestore'].map((n) => `https://www.gstatic.com/firebasejs/10.14.1/firebase-${n}.js`);

@@ -1,5 +1,5 @@
 // app.js — экраны и кнопки. Расчёты берём из logic.js, данные — из хранилища (store).
-import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress, sortEntries, bigGoalProgress, entriesToCsv } from './logic.js';
+import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress, sortEntries, bigGoalProgress, entriesToCsv, DEFAULT_SETTINGS, mandatoryDue, newLimitAlerts, toPrb, fromPrb } from './logic.js';
 import { createLocalStore } from './store.js';
 import { createFoodUI } from './food-ui.js';
 
@@ -79,7 +79,7 @@ export async function start(store) {
     [/кафе|ресторан|обед|кофе/i, 'coffee', 28], [/дом|квартир|коммун|жиль|аренд/i, 'home', 250],
     [/дет|ребён|ребен|школ|сад/i, 'smile', 330], [/здоров|аптек|врач|медиц/i, 'heart', 355],
     [/одежд|обув/i, 'shirt', 285], [/подар|праздн/i, 'gift', 315], [/отдых|путеш|отпуск|развлеч|кино/i, 'star', 45],
-    [/связь|интернет|телефон/i, 'phone', 190], [/зарплат|доход/i, 'briefcase', 160], [/другое|прочее|разное/i, 'sparkles', 270],
+    [/связь|интернет|телефон/i, 'phone', 190], [/зарплат|доход/i, 'briefcase', 160], [/мия|кошк|кот\b/i, 'heart', 30], [/учеб|курс/i, 'star', 270], [/рассроч|кредит/i, 'bag', 210], [/другое|прочее|разное/i, 'sparkles', 270],
   ];
   // Плашка с иконкой. Для своих категорий цвет берём из «хеша» названия, чтобы он всегда был одинаковым.
   const plate = (key, hue, size = 22) => `<span class="ico" style="--h:${hue}" aria-hidden="true">${icon(key, size)}</span>`;
@@ -94,6 +94,27 @@ export async function start(store) {
   // Дата «2026-12-18» -> «18 декабря»
   const MONTHS_GEN = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
   const niceDate = (d) => { const [, m, day] = d.split('-').map(Number); return `${day} ${MONTHS_GEN[m - 1]}`; };
+  // ----- Курсы валют и обязательные траты -----
+  const SYMBOL = { USD: '$', EUR: '€' };
+  const rates = () => ({ ...DEFAULT_SETTINGS.rates, ...(state.settings.rates || {}) }); // копеек за 1 $ / 1 €
+  const mandatory = () => state.settings.mandatory || {};
+  // Категории: обязательные всегда первыми, дальше остальные в своём порядке
+  const orderedCats = (extra) => {
+    const cats = [...state.settings.categories]; if (extra && !cats.includes(extra)) cats.push(extra);
+    return [...cats.filter((c) => mandatory()[c]), ...cats.filter((c) => !mandatory()[c])];
+  };
+  // 600 + 'USD' -> «6 $»
+  const foreignText = (cents, cur) => esc(`${(cents / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 })}\u00A0${SYMBOL[cur] || cur}`);
+  const rateText = (kop) => (kop / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const daysAgo = (day) => (day ? Math.floor((Date.now() - new Date(`${day}T12:00:00`).getTime()) / 86400000) : 999);
+  // Красная плашка-уведомление сверху (пропадает через 7 секунд или по нажатию)
+  let alertEl = null; let alertTimer = null;
+  function showAlert(lines) {
+    if (!alertEl) { alertEl = document.createElement('div'); alertEl.className = 'app-alert'; alertEl.setAttribute('role', 'alert'); document.body.append(alertEl); alertEl.addEventListener('click', () => { alertEl.hidden = true; }); }
+    alertEl.innerHTML = lines.map((l) => `<div>${esc(l)}</div>`).join('');
+    alertEl.hidden = false;
+    clearTimeout(alertTimer); alertTimer = setTimeout(() => { alertEl.hidden = true; }, 7000);
+  }
   // Кольцо прогресса (inline SVG). ratio от 0 до 1; pathLength=100 упрощает расчёт штриха.
   const ring = (ratio, label, size = 112) => `
     <div class="ring" style="width:${size}px;height:${size}px" role="img" aria-label="Накоплено ${Math.round(ratio * 100)} процентов цели">
@@ -125,6 +146,11 @@ export async function start(store) {
   async function reload() {
     state.entries = await store.listEntries();
     state.settings = await store.getSettings();
+    // Один раз переводим старые настройки на новый список категорий, обязательные траты и курс
+    if (!state.settings.v2) {
+      state.settings = { ...state.settings, categories: [...DEFAULT_SETTINGS.categories], mandatory: { ...DEFAULT_SETTINGS.mandatory, ...(state.settings.mandatory || {}) }, rates: { ...DEFAULT_SETTINGS.rates, ...(state.settings.rates || {}) }, v2: true };
+      await store.saveSettings(state.settings);
+    }
     if (state.tab === 'food') await food.load(); // данные «Продуктов» читаем, только когда вкладка открыта
     // Пока человек печатает в поле (лимит, цель, настройки), экран не перерисовываем,
     // иначе набранный текст пропадёт, когда второй добавит запись. Данные уже обновлены.
@@ -135,7 +161,7 @@ export async function start(store) {
 
   // ---------- Экраны ----------
   function homeScreen() {
-    const t = monthTotals(state.entries, state.month);
+    const t = monthTotals(state.entries, state.month, mandatory());
     const sp = savingsProgress(state.entries, state.month, state.settings.goal);
     const list = sortEntries(state.entries.filter((e) => e.date.startsWith(state.month)));
     const shown = state.showAll ? list : list.slice(0, 10);
@@ -143,7 +169,7 @@ export async function start(store) {
       ? shown.map((e) => `
         <div class="entry" data-edit="${esc(e.id)}" role="button" tabindex="0" aria-label="Изменить запись: ${esc(e.category)}">
           ${entryIcon(e)}
-          <div class="grow"><div class="title">${esc(e.category)} <span class="muted">· ${esc(e.who)}</span></div><div class="muted">${esc(TYPE_NAMES[e.type])}, ${esc(niceDate(e.date))}</div></div>
+          <div class="grow"><div class="title">${esc(e.category)} <span class="muted">· ${esc(e.who)}</span></div><div class="muted">${esc(TYPE_NAMES[e.type])}, ${esc(niceDate(e.date))}${e.origCur ? ` · ${foreignText(e.origAmount, e.origCur)}` : ''}</div></div>
           <div class="sum ${esc(e.type)}">${e.type === 'income' ? '+' : e.type === 'saving' ? '→' : '−'}${money(e.amount)}</div>
           <span class="edit-hint" aria-hidden="true">${icon('pencil', 15)}</span>
         </div>`).join('')
@@ -154,6 +180,7 @@ export async function start(store) {
       ? `${ring(sp.ratio, `<b>${pct}%</b>`)}<div class="grow"><div class="muted">${icon('piggy', 16)} Копилка месяца</div><div class="mid">${money(sp.saved)}</div><div class="muted">из ${money(sp.target)}</div></div>`
       : `${ring(0, `<b>${icon('piggy', 30)}</b>`)}<div class="grow"><div class="muted">${icon('piggy', 16)} Копилка месяца</div><div class="mid">${money(sp.saved)}</div><div class="muted">Цель не задана — загляните во вкладку «Копилка»</div></div>`;
     return `${header('Главная', 'Как у нас дела с деньгами')}
+      ${ratesStrip()}
       <div class="card hero ${t.left < 0 ? 'neg' : ''}"><div class="hero-cap">Осталось на месяц</div>
         <div class="big ${t.left < 0 ? 'negative' : ''}">${money(t.left)}</div>
         <div class="hero-note">${noteLeft}</div>
@@ -162,26 +189,51 @@ export async function start(store) {
       ${bigGoal().target ? (() => { const g = bigGoal(); return `<div class="card"><div class="muted">${icon('star', 16)} ${esc(state.settings.bigGoal.name || 'Большая цель')}</div>
         <div class="mid">${money(g.saved)} <span class="muted">из ${money(g.target)}</span></div>
         <div class="bar"><i style="width:${Math.round(g.ratio * 100)}%"></i></div><div class="muted">${bigGoalText(g)}</div></div>`; })() : ''}
+      ${limitCard()}
       ${summaryCard()}
       <h2>${state.showAll ? 'Все записи месяца' : 'Последние записи'}</h2><div class="card list">${rows}</div>
       ${list.length > 10 ? `<button class="secondary wide" data-show-all>${state.showAll ? 'Свернуть' : `Показать все (${list.length})`}</button>` : ''}
       ${list.length ? '<p class="muted center hint">Нажмите на запись, чтобы изменить или удалить её</p>' : ''}`;
   }
 
+  // Полоска «курс и бензин» на Главной (по нажатию — в Настройки, где их меняют)
+  function ratesStrip() {
+    const r = rates(); const fuel = state.settings.fuel || {};
+    const old = daysAgo(r.updated) >= 7 || (fuel.a95 > 0 && daysAgo(fuel.updated) >= 7); // данные старше недели
+    const cell = (label, kop, hint) => `<span class="rate"><small>${label}</small><b>${kop ? rateText(kop) : '—'}</b>${hint ? `<small>${hint}</small>` : ''}</span>`;
+    return `<button class="rates ${old ? 'old' : ''}" data-go="settings" aria-label="Курсы валют и бензин. Нажмите, чтобы изменить">
+      ${cell('1 $', r.USD)}${cell('1 €', r.EUR)}${cell('А-95, л', fuel.a95)}
+      <span class="rate-note">${old ? 'Давно не обновляли' : r.updated ? `от ${niceDate(r.updated)}` : ''}</span></button>`;
+  }
+  // Красный блок на Главной: какие категории уже у лимита
+  function limitCard() {
+    const hot = categoryStatus(state.entries, state.month, state.settings.limits, mandatory()).filter((s) => !s.mandatory && s.limit && s.state !== 'ok');
+    if (!hot.length) return '';
+    return `<div class="card alert-card" role="status"><b>Внимание: лимиты</b>${hot.map((s) => `<div>${esc(s.category)}: ${s.state === 'over' ? 'превышен на ' + money(s.spent - s.limit) : 'потрачено ' + Math.round(s.ratio * 100) + '%, осталось ' + money(s.limit - s.spent)}</div>`).join('')}</div>`;
+  }
+
   function budgetScreen() {
-    const status = categoryStatus(state.entries, state.month, state.settings.limits);
-    const names = state.settings.categories;
+    const status = categoryStatus(state.entries, state.month, state.settings.limits, mandatory());
+    const names = orderedCats();
     const rows = names.map((name) => {
+      const m = mandatory()[name]; // обязательная трата (или undefined)
       const s = status.find((x) => x.category === name) || { spent: 0, limit: 0, ratio: 0, state: 'ok' };
-      const note = s.state === 'over' ? `<div class="error note">Лимит превышен на ${money(s.spent - s.limit)}</div>`
-        : s.state === 'warn' ? '<div class="note warn-text">Почти весь лимит</div>'
-          : s.limit ? `<div class="muted note">Осталось ${money(s.limit - s.spent)}</div>` : '';
-      return `<div class="card cat ${s.state === 'over' ? 'is-over' : ''}">
-        <div class="cat-head">${iconFor(name)}<b class="grow">${esc(name)}</b><span class="spent">${money(s.spent)}</span></div>
-        <div class="bar"><i class="${s.state}" style="width:${Math.min(100, Math.round(s.ratio * 100))}%"></i></div>
+      const hot = s.state === 'over' || s.state === 'warn'; // у лимита: подсвечиваем красным
+      let note = '';
+      if (s.mandatory) note = s.spent >= s.limit ? `<div class="note ok-text">Оплачено ${money(s.spent)} из ${money(s.limit)}</div>` : `<div class="muted note">Вычтено автоматически: ${money(s.limit)}${s.spent ? `, записано ${money(s.spent)}` : ''}</div>`;
+      else if (s.state === 'over') note = `<div class="error note">Лимит превышен на ${money(s.spent - s.limit)}</div>`;
+      else if (s.state === 'warn') note = `<div class="error note">Почти весь лимит: потрачено ${Math.round(s.ratio * 100)}%, осталось ${money(s.limit - s.spent)}</div>`;
+      else if (s.limit) note = `<div class="muted note">Осталось ${money(s.limit - s.spent)}</div>`;
+      if (m && !s.mandatory && m.amount > 0 && (m.from || m.to)) note = `<div class="muted note">Платежи ${m.from ? m.from.split('-').reverse().join('.') : '…'} — ${m.to ? m.to.split('-').reverse().join('.') : '…'}; в этом месяце не списывается</div>`;
+      return `<div class="card cat ${hot ? 'is-hot' : ''} ${m ? 'is-mand' : ''}">
+        <div class="cat-head">${iconFor(name)}<b class="grow">${esc(name)}${m ? ' <span class="tag">обязательно</span>' : ''}</b><span class="spent">${money(s.spent)}</span></div>
+        <div class="bar"><i class="${hot ? 'over' : s.state}" style="width:${Math.min(100, Math.round(s.ratio * 100))}%"></i></div>
         ${note}
-        <label class="field">Лимит на месяц
-          <input data-limit="${esc(name)}" inputmode="decimal" value="${toInput(s.limit)}" placeholder="без лимита"></label>
+        ${m ? `<label class="field">Сумма в месяц (вычитается автоматически)
+          <input data-mand-amount="${esc(name)}" inputmode="decimal" value="${toInput(m.amount)}" placeholder="например 3000"></label>`
+    : `<label class="field">Лимит на месяц
+          <input data-limit="${esc(name)}" inputmode="decimal" value="${toInput(s.limit)}" placeholder="без лимита"></label>`}
+        <label class="check-line"><input type="checkbox" data-mand-toggle="${esc(name)}" ${m ? 'checked' : ''}> Обязательная трата (каждый месяц)</label>
       </div>`;
     }).join('');
     return `${header('Бюджет', 'Лимиты по категориям')}${rows}`;
@@ -216,7 +268,21 @@ export async function start(store) {
           <input id="goal" inputmode="decimal" value="${toInput(state.settings.goal.monthlyAmount)}" placeholder="например 5000"></label>
         <div class="muted">Чтобы отложить деньги, нажмите «+» и выберите «Накопление».</div>
       </div>
+      ${savedTotalCard()}
       ${bigGoalCard()}`;
+  }
+  // Сколько в копилке за всё время: в основной валюте и по курсу в долларах и евро
+  function savedTotalCard() {
+    const all = state.entries.filter((e) => e.type === 'saving');
+    const total = all.reduce((sum, e) => sum + e.amount, 0);
+    const r = rates();
+    const byCur = {}; for (const e of all) if (e.origCur) byCur[e.origCur] = (byCur[e.origCur] || 0) + e.origAmount;
+    const chips = [r.USD > 0 ? `≈ ${foreignText(fromPrb(total, r.USD), 'USD')}` : '', r.EUR > 0 ? `≈ ${foreignText(fromPrb(total, r.EUR), 'EUR')}` : ''].filter(Boolean);
+    const own = Object.entries(byCur).map(([c, v]) => foreignText(v, c)).join(', ');
+    return `<div class="card"><div class="muted">${icon('piggy', 16)} Всего в копилке за всё время</div><div class="mid">${money(total)}</div>
+      ${chips.length ? `<div class="chips">${chips.map((c) => `<span class="chip">${c}</span>`).join('')}</div>` : ''}
+      ${own ? `<div class="muted">Из них отложено сразу в валюте: ${own}</div>` : ''}
+      <div class="muted">Пересчёт по курсу на ${r.updated ? esc(niceDate(r.updated)) : 'сегодня'}. В «+» можно выбрать валюту суммы.</div></div>`;
   }
 
   // «Итоги»: куда ушли деньги в этом месяце (карточка на «Главной»; раньше это была отдельная вкладка).
@@ -244,6 +310,15 @@ export async function start(store) {
           <input id="set-cats" value="${esc(s.categories.join(', '))}"></label>
         <button id="save-settings">Сохранить настройки</button>
       </div>
+      <div class="card"><div class="muted">Курсы валют и бензин</div>
+        <label class="field">1 $ = сколько ${esc(s.currency || '')}
+          <input id="set-usd" inputmode="decimal" value="${toInput(rates().USD)}" placeholder="например 16,35"></label>
+        <label class="field">1 € = сколько ${esc(s.currency || '')}
+          <input id="set-eur" inputmode="decimal" value="${toInput(rates().EUR)}" placeholder="пока не задан"></label>
+        <label class="field">Бензин А-95, цена за литр
+          <input id="set-a95" inputmode="decimal" value="${toInput((s.fuel || {}).a95)}" placeholder="например 21,50"></label>
+        <button id="save-rates">Сохранить курс и цену</button>
+        <div class="muted">${rates().updated ? 'Курс обновлён ' + esc(niceDate(rates().updated)) + '. ' : ''}Пока вводится вручную. Они видны на «Главной» сверху; через неделю там появится напоминание обновить.</div></div>
       <div class="card"><div class="muted">Оформление</div>
         <div class="design-pick">
           <button class="design-opt ${design() === 'warm' ? 'on' : ''}" data-design="warm"><span class="sw sw-warm"></span>Тёплое</button>
@@ -278,6 +353,7 @@ export async function start(store) {
     if (row) { openEdit(row.dataset.edit); return; }
     const el = ev.target.closest('button');
     if (!el) return;
+    if (el.dataset.go) { state.tab = el.dataset.go; render(); return; }
     if (el.dataset.design) { setDesign(el.dataset.design); render(); return; }
     if (el.hasAttribute('data-show-all')) { state.showAll = !state.showAll; render(); return; }
     if (el.dataset.month) { state.month = shiftMonth(state.month, Number(el.dataset.month)); store.setMonth?.(state.month); render(); }
@@ -285,6 +361,16 @@ export async function start(store) {
     if (el.id === 'export-csv') { await exportCsv(el); return; }
     if (el.id === 'copy-code') { await navigator.clipboard?.writeText(store.currentUser().familyCode); el.textContent = 'Скопировано'; }
     if (el.id === 'sign-out' && confirm('Выйти из аккаунта?')) { await store.signOut(); location.reload(); }
+    if (el.id === 'save-rates') {
+      const usd = parseAmount(document.getElementById('set-usd').value);
+      const eurText = document.getElementById('set-eur').value.trim(); const eur = eurText === '' ? 0 : parseAmount(eurText);
+      const fuelText = document.getElementById('set-a95').value.trim(); const a95 = fuelText === '' ? 0 : parseAmount(fuelText);
+      if (usd === null || eur === null || a95 === null) { alert('Введите числа больше нуля, например 16,35 (евро и бензин можно оставить пустыми)'); return; }
+      const day = todayStr();
+      await store.saveSettings({ ...state.settings, rates: { USD: usd, EUR: eur, updated: day }, fuel: { a95, updated: day } });
+      el.textContent = 'Сохранено'; setTimeout(() => { el.textContent = 'Сохранить курс и цену'; }, 1500);
+      return;
+    }
     if (el.id === 'save-settings') {
       const cur = document.getElementById('set-currency').value;
       if (!cur) { alert('Выберите валюту'); return; }
@@ -335,6 +421,21 @@ export async function start(store) {
   view.addEventListener('change', async (ev) => {
     if (food.onChange(ev)) return;
     const el = ev.target;
+    if (el.dataset.mandToggle !== undefined) { // галочка «Обязательная трата»
+      const name = el.dataset.mandToggle; const mand = { ...mandatory() };
+      el.blur(); // чтобы экран сразу перерисовался (поле «лимит» превратится в «сумму в месяц»)
+      if (el.checked) mand[name] = mand[name] || { amount: state.settings.limits?.[name] || 0 }; else delete mand[name];
+      await store.saveSettings({ ...state.settings, mandatory: mand });
+      return;
+    }
+    if (el.dataset.mandAmount !== undefined) { // сумма обязательной траты
+      const name = el.dataset.mandAmount; const mand = { ...mandatory() };
+      const v = el.value.trim() === '' ? 0 : parseAmount(el.value);
+      if (v === null) { el.value = toInput(mand[name]?.amount); return; }
+      mand[name] = { ...mand[name], amount: v };
+      await store.saveSettings({ ...state.settings, mandatory: mand });
+      return;
+    }
     if (el.dataset.limit) {
       const limits = { ...state.settings.limits };
       const v = el.value.trim() === '' ? 0 : parseAmount(el.value);
@@ -374,6 +475,8 @@ export async function start(store) {
   // ---------- Окно «Новая запись» ----------
   const dlg = document.getElementById('add-dialog');
   const amountEl = document.getElementById('amount');
+  const curEl = document.getElementById('amt-cur');
+  const eqEl = document.getElementById('amount-eq');
   const errEl = document.getElementById('amount-error');
   const titleEl = document.getElementById('dlg-title');
   const delBtn = document.getElementById('delete-btn');
@@ -381,11 +484,30 @@ export async function start(store) {
   // Заполняем списки «Категория» и «Кто». extraCat/extraWho — значения старой записи,
   // которых уже нет в настройках (иначе при правке они бы «потерялись»).
   function fillLists(extraCat, extraWho) {
-    const cats = [...state.settings.categories]; if (extraCat && !cats.includes(extraCat)) cats.push(extraCat);
+    const cats = orderedCats(extraCat);
     const who = [...state.settings.who]; if (extraWho && !who.includes(extraWho)) who.push(extraWho);
     document.getElementById('category').innerHTML = cats.map((c) => `<option>${esc(c)}</option>`).join('');
     document.getElementById('who').innerHTML = who.map((w) => `<option>${esc(w)}</option>`).join('');
   }
+  // Валюты суммы: основная валюта приложения, и доллар/евро, если задан курс
+  function fillCurrencies(selected) {
+    const list = [state.settings.currency]; const r = rates();
+    if (r.USD > 0) list.push('USD'); if (r.EUR > 0) list.push('EUR');
+    if (selected && !list.includes(selected)) list.push(selected);
+    curEl.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(SYMBOL[c] ? `${c} ${SYMBOL[c]}` : c)}</option>`).join('');
+    curEl.value = selected || state.settings.currency;
+    curEl.hidden = list.length < 2;
+  }
+  // Под суммой показываем пересчёт: «≈ 98,10 PRB по курсу 16,35»
+  function showEquivalent() {
+    const cur = curEl.value; const base = state.settings.currency;
+    const v = parseAmount(amountEl.value);
+    if (cur === base || !(rates()[cur] > 0)) { eqEl.hidden = true; return; }
+    eqEl.hidden = false;
+    eqEl.textContent = v === null ? `Курс: 1 ${SYMBOL[cur] || cur} = ${rateText(rates()[cur])} ${base}` : `≈ ${money(toPrb(v, rates()[cur])).replace(/&nbsp;/g, ' ')} по курсу ${rateText(rates()[cur])}`;
+  }
+  amountEl.addEventListener('input', showEquivalent);
+  curEl.addEventListener('change', showEquivalent);
   // Категория нужна только для трат; у дохода и накопления её прячем.
   const catField = document.getElementById('category').closest('label');
   const syncCat = () => { catField.hidden = document.querySelector('input[name=type]:checked').value !== 'expense'; };
@@ -397,6 +519,7 @@ export async function start(store) {
     fillLists();
     document.getElementById('date').value = todayStr();
     amountEl.value = ''; errEl.hidden = true;
+    fillCurrencies(); showEquivalent();
     document.querySelector('input[name=type][value=expense]').checked = true; // каждый раз начинаем с «Трата»
     syncCat();
     dlg.showModal();
@@ -412,7 +535,8 @@ export async function start(store) {
     document.getElementById('category').value = e.category;
     document.getElementById('who').value = e.who;
     document.getElementById('date').value = e.date;
-    amountEl.value = toInput(e.amount); errEl.hidden = true;
+    fillCurrencies(e.origCur);
+    amountEl.value = toInput(e.origCur ? e.origAmount : e.amount); errEl.hidden = true; showEquivalent();
     document.querySelector(`input[name=type][value=${e.type}]`).checked = true;
     syncCat();
     dlg.showModal();
@@ -441,8 +565,11 @@ export async function start(store) {
   });
   document.getElementById('add-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const amount = parseAmount(amountEl.value);
-    if (amount === null) { errEl.hidden = false; amountEl.focus(); return; }
+    const typed = parseAmount(amountEl.value); // то, что ввели (в выбранной валюте)
+    if (typed === null) { errEl.hidden = false; amountEl.focus(); return; }
+    const cur = curEl.value; const foreign = cur !== state.settings.currency && rates()[cur] > 0;
+    const amount = foreign ? toPrb(typed, rates()[cur]) : typed; // в базе всегда храним в основной валюте
+    if (amount <= 0) { errEl.hidden = false; amountEl.focus(); return; }
     const saveBtn = document.getElementById('save-btn');
     if (saveBtn.disabled) return; // защита от двойного нажатия
     saveBtn.disabled = true;
@@ -451,8 +578,18 @@ export async function start(store) {
       amount, category: document.querySelector('input[name=type]:checked').value === 'expense' ? document.getElementById('category').value : TYPE_NAMES[document.querySelector('input[name=type]:checked').value],
       who: document.getElementById('who').value, date: document.getElementById('date').value || todayStr(),
     };
-    if (editingId) await store.updateEntry(editingId, fields); // правим существующую запись
+    // Предупреждение, если категория подошла к лимиту или превысила его
+    let alerts = [];
+    if (fields.type === 'expense') {
+      const month = fields.date.slice(0, 7); const others = state.entries.filter((x) => x.id !== editingId);
+      const before = categoryStatus(others, month, state.settings.limits, mandatory());
+      const after = categoryStatus([...others, { ...fields, id: 'tmp' }], month, state.settings.limits, mandatory());
+      alerts = newLimitAlerts(before, after);
+    }
+    if (foreign) Object.assign(fields, { origCur: cur, origAmount: typed, rate: rates()[cur] });
+    if (editingId) await store.updateEntry(editingId, foreign ? fields : { ...fields, origCur: null, origAmount: null, rate: null }); // правим существующую запись
     else await store.addEntry(fields);
+    if (alerts.length) showAlert(alerts.map((a) => (a.state === 'over' ? `«${a.category}»: ${a.mandatory ? 'записано больше заложенного' : 'лимит превышен на ' + money(a.spent - a.limit).replace(/&nbsp;/g, ' ')}` : `«${a.category}»: почти весь лимит (${Math.round(a.ratio * 100)}%), осталось ${money(a.limit - a.spent).replace(/&nbsp;/g, ' ')}`)));
     dlg.close();
     saveBtn.disabled = false;
   });

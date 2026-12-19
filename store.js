@@ -2,17 +2,9 @@
 // Позже файл firebase-store.js даст такой же набор методов, но с общим облаком.
 
 import { deepMerge } from './food-data.js';
+import { DEFAULT_SETTINGS } from './logic.js';
 
 const KEY = 'family-budget-v1';
-
-const DEFAULT_SETTINGS = {
-  currency: null, // выбирается при первом запуске
-  limits: {}, // лимиты по категориям в копейках
-  goal: { monthlyAmount: 0 }, // сколько откладываем в месяц
-  bigGoal: { name: '', target: 0, date: '' }, // одна большая цель
-  who: ['Я', 'Вторая половинка'],
-  categories: ['продукты', 'транспорт', 'кафе', 'дом', 'дети', 'здоровье', 'другое'],
-};
 
 export function createLocalStore(storage = globalThis.localStorage) {
   const listeners = new Set();
