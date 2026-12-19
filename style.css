@@ -284,3 +284,5 @@ button.pick b { font-weight: 600; } button.pick span { font-size: 14px; }
 .alert-card { border-color: var(--bad-fill); background: var(--bad-soft); color: var(--bad); } .alert-card div { margin-top: 4px; }
 .app-alert { position: fixed; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 50; background: var(--bad-fill); color: #fff; border-radius: 16px; padding: 12px 16px; font-weight: 600; box-shadow: var(--shadow); }
 .app-alert[hidden] { display: none; }
+
+.auto-line { margin: 8px 0; font-size: 14px; } details.manual { margin-top: 10px; } details.manual summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }

@@ -96,16 +96,24 @@ export async function start(store) {
   const niceDate = (d) => { const [, m, day] = d.split('-').map(Number); return `${day} ${MONTHS_GEN[m - 1]}`; };
   // ----- Курсы валют и обязательные траты -----
   const SYMBOL = { USD: '$', EUR: '€' };
-  const rates = () => ({ ...DEFAULT_SETTINGS.rates, ...(state.settings.rates || {}) }); // копеек за 1 $ / 1 €
+  // Курс, введённый вручную (запасной), и курс, который берётся автоматически (rates.json: официальный курс Банка Приднестровья)
+  const ratesManual = () => ({ ...DEFAULT_SETTINGS.rates, ...(state.settings.rates || {}) });
+  const ratesAutoOn = () => state.settings.rates?.auto !== false && state.ratesAuto?.USD > 0; // галочка «автоматически» включена и файл загрузился
+  const rates = () => { // копеек за 1 $ / 1 €
+    const m = ratesManual(); const a = state.ratesAuto;
+    return ratesAutoOn() ? { ...m, USD: a.USD, EUR: a.EUR > 0 ? a.EUR : m.EUR, updated: a.updated } : m;
+  };
   const mandatory = () => state.settings.mandatory || {};
   // Цена бензина А-95: сначала автоматическая (fuel.json на сайте обновляется раз в день с сайта Шерифа), иначе введённая вручную
   const fuelNow = () => (state.fuelAuto?.a95 > 0 ? state.fuelAuto : (state.settings.fuel || {}));
-  async function loadFuel() {
-    try {
-      const res = await fetch('./fuel.json', { cache: 'no-cache' });
-      const f = res.ok ? await res.json() : null;
-      if (f && f.a95 > 0) { state.fuelAuto = f; if (state.tab === 'home' || state.tab === 'settings') render(); }
-    } catch (e) { /* нет сети: останется введённая вручную цена */ }
+  // Файлы fuel.json и rates.json на сайте обновляются раз в день (GitHub Actions). Читаем оба.
+  async function loadAuto() {
+    const get = async (name) => { try { const res = await fetch(`./${name}`, { cache: 'no-cache' }); return res.ok ? await res.json() : null; } catch (e) { return null; } }; // нет сети — останутся ручные значения
+    const [f, r] = await Promise.all([get('fuel.json'), get('rates.json')]);
+    if (f && f.a95 > 0) state.fuelAuto = f;
+    if (r && r.USD > 0) state.ratesAuto = r;
+    const a = document.activeElement;
+    if ((state.tab === 'home' || state.tab === 'settings') && !(view.contains(a) && a.matches('input, select'))) render();
   }
   // Категории: обязательные всегда первыми, дальше остальные в своём порядке
   const orderedCats = (extra) => {
@@ -208,11 +216,12 @@ export async function start(store) {
   // Полоска «курс и бензин» на Главной (по нажатию — в Настройки, где их меняют)
   function ratesStrip() {
     const r = rates(); const fuel = fuelNow();
-    const old = daysAgo(r.updated) >= 7 || (fuel.a95 > 0 && daysAgo(fuel.updated) >= 7); // данные старше недели
+    // Предупреждаем только если данные застряли: автоматические — старше 3 дней (сайт не обновляется), ручные — старше недели
+    const old = daysAgo(r.updated) >= (ratesAutoOn() ? 3 : 7) || (fuel.a95 > 0 && daysAgo(fuel.updated) >= (state.fuelAuto ? 3 : 7));
     const cell = (label, kop, hint) => `<span class="rate"><small>${label}</small><b>${kop ? rateText(kop) : '—'}</b>${hint ? `<small>${hint}</small>` : ''}</span>`;
     return `<button class="rates ${old ? 'old' : ''}" data-go="settings" aria-label="Курсы валют и бензин. Нажмите, чтобы изменить">
       ${cell('1 $', r.USD)}${cell('1 €', r.EUR)}${cell('А-95, л', fuel.a95)}
-      <span class="rate-note">${old ? 'Давно не обновляли' : r.updated ? `от ${niceDate(r.updated)}` : ''}</span></button>`;
+      <span class="rate-note">${old ? 'Данные устарели' : r.updated ? `от ${niceDate(r.updated)}` : ''}</span></button>`;
   }
   // Красный блок на Главной: какие категории уже у лимита
   function limitCard() {
@@ -320,15 +329,18 @@ export async function start(store) {
         <button id="save-settings">Сохранить настройки</button>
       </div>
       <div class="card"><div class="muted">Курсы валют и бензин</div>
-        <label class="field">1 $ = сколько ${esc(s.currency || '')}
-          <input id="set-usd" inputmode="decimal" value="${toInput(rates().USD)}" placeholder="например 16,35"></label>
-        <label class="field">1 € = сколько ${esc(s.currency || '')}
-          <input id="set-eur" inputmode="decimal" value="${toInput(rates().EUR)}" placeholder="пока не задан"></label>
-        <label class="field">Бензин А-95, цена за литр (запасная, если автоматическая не загрузилась)
-          <input id="set-a95" inputmode="decimal" value="${toInput((s.fuel || {}).a95)}" placeholder="например 25,90"></label>
-        ${state.fuelAuto ? `<div class="muted">Сейчас берётся автоматически с сайта Шерифа (Тирасполь): ${money(state.fuelAuto.a95)}, на ${esc(niceDate(state.fuelAuto.updated))}.</div>` : ''}
-        <button id="save-rates">Сохранить курс и цену</button>
-        <div class="muted">${rates().updated ? 'Курс обновлён ' + esc(niceDate(rates().updated)) + '. ' : ''}Курс пока вводится вручную. Они видны на «Главной» сверху; через неделю там появится напоминание обновить.</div></div>
+        <p class="auto-line">${ratesAutoOn() ? `Курс обновляется сам каждый день (официальный курс Банка Приднестровья): 1 $ = ${rateText(rates().USD)}, 1 € = ${rates().EUR ? rateText(rates().EUR) : '—'}, на ${esc(niceDate(state.ratesAuto.date || state.ratesAuto.updated))}.` : 'Автоматический курс выключен или ещё не загрузился: используется курс, введённый ниже.'}</p>
+        <p class="auto-line">${state.fuelAuto ? `Бензин А-95 обновляется сам каждый день (сайт Шерифа, Тирасполь): ${money(state.fuelAuto.a95)}, на ${esc(niceDate(state.fuelAuto.updated))}.` : 'Цена бензина с сайта пока не загрузилась: используется введённая ниже.'}</p>
+        <label class="check-line"><input type="checkbox" id="set-rates-auto" ${s.rates?.auto === false ? '' : 'checked'}> Брать курс $ и € автоматически</label>
+        <details class="manual"><summary>Ввести вручную (запасной вариант)</summary>
+          <label class="field">1 $ = сколько ${esc(s.currency || '')}
+            <input id="set-usd" inputmode="decimal" value="${toInput(ratesManual().USD)}" placeholder="например 16,35"></label>
+          <label class="field">1 € = сколько ${esc(s.currency || '')}
+            <input id="set-eur" inputmode="decimal" value="${toInput(ratesManual().EUR)}" placeholder="пока не задан"></label>
+          <label class="field">Бензин А-95, цена за литр
+            <input id="set-a95" inputmode="decimal" value="${toInput((s.fuel || {}).a95)}" placeholder="например 25,90"></label>
+        </details>
+        <button id="save-rates">Сохранить</button></div>
       <div class="card"><div class="muted">Оформление</div>
         <div class="design-pick">
           <button class="design-opt ${design() === 'warm' ? 'on' : ''}" data-design="warm"><span class="sw sw-warm"></span>Тёплое</button>
@@ -377,8 +389,8 @@ export async function start(store) {
       const fuelText = document.getElementById('set-a95').value.trim(); const a95 = fuelText === '' ? 0 : parseAmount(fuelText);
       if (usd === null || eur === null || a95 === null) { alert('Введите числа больше нуля, например 16,35 (евро и бензин можно оставить пустыми)'); return; }
       const day = todayStr();
-      await store.saveSettings({ ...state.settings, rates: { USD: usd, EUR: eur, updated: day }, fuel: { a95, updated: day } });
-      el.textContent = 'Сохранено'; setTimeout(() => { el.textContent = 'Сохранить курс и цену'; }, 1500);
+      await store.saveSettings({ ...state.settings, rates: { USD: usd, EUR: eur, updated: day, auto: document.getElementById('set-rates-auto').checked }, fuel: { a95, updated: day } });
+      el.textContent = 'Сохранено'; setTimeout(() => { el.textContent = 'Сохранить'; }, 1500);
       return;
     }
     if (el.id === 'save-settings') {
@@ -606,7 +618,7 @@ export async function start(store) {
 
   store.subscribe(reload); // любое изменение данных — перерисовать экран
   await reload();
-  loadFuel(); // цена бензина с сайта (без ожидания: если сети нет, просто не обновится)
+  loadAuto(); // курс и бензин с сайта (без ожидания: если сети нет, останутся ручные)
 }
 
 // Регистрируем сервис-воркер (офлайн-режим и установка на экран).
