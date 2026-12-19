@@ -632,7 +632,8 @@ export async function start(store) {
     const b = ev.target.closest('button'); const d = ev.currentTarget;
     if (b?.hasAttribute('data-info-close')) d.close();
     if (b?.hasAttribute('data-info-edit')) { d.close(); state.tab = 'settings'; render(); }
-    if (ev.target === d) d.close(); // нажатие на тёмный фон вокруг окна
+    const r = d.getBoundingClientRect(); // закрываем, только если нажали за пределами самого окна (на тёмном фоне)
+    if (ev.target === d && (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom)) d.close();
   });
   const dlg = document.getElementById('add-dialog');
   const amountEl = document.getElementById('amount');
@@ -642,6 +643,7 @@ export async function start(store) {
   const titleEl = document.getElementById('dlg-title');
   const delBtn = document.getElementById('delete-btn');
   let editingId = null; // id записи, которую правим; null — значит добавляем новую
+  let editOrig = null; // как запись была сохранена (валюта, сумма, курс): чтобы правка категории не пересчитывала её по новому курсу
   // Заполняем списки «Категория» и «Кто». extraCat/extraWho — значения старой записи,
   // которых уже нет в настройках (иначе при правке они бы «потерялись»).
   function fillLists(extraCat, extraWho) {
@@ -681,7 +683,7 @@ export async function start(store) {
   typeSeg.addEventListener('change', () => { if (hadFocus) amountEl.focus(); hadFocus = false; });
   function openAdd() {
     if (!state.settings.currency) { state.tab = 'settings'; render(); return; }
-    editingId = null;
+    editingId = null; editOrig = null;
     titleEl.textContent = 'Новая запись'; delBtn.hidden = true;
     fillLists();
     document.getElementById('date').value = defaultDate();
@@ -697,8 +699,9 @@ export async function start(store) {
     const e = state.entries.find((x) => x.id === id);
     if (!e) return;
     editingId = id;
+    editOrig = { cur: e.origCur || '', typed: e.origCur ? e.origAmount : e.amount, rate: e.rate || 0, amount: e.amount };
     titleEl.textContent = 'Изменить запись'; delBtn.hidden = false;
-    fillLists(e.category, e.who);
+    fillLists(e.type === 'expense' ? e.category : undefined, e.who); // «Доход»/«Накопление» в список трат не добавляем
     document.getElementById('category').value = e.category;
     document.getElementById('who').value = e.who;
     document.getElementById('date').value = e.date;
@@ -734,18 +737,25 @@ export async function start(store) {
   });
   document.getElementById('add-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    errEl.textContent = 'Введите сумму больше нуля';
     const typed = parseAmount(amountEl.value); // то, что ввели (в выбранной валюте)
     if (typed === null) { errEl.hidden = false; amountEl.focus(); return; }
-    const cur = curEl.value; const foreign = cur !== state.settings.currency && rates()[cur] > 0;
-    const amount = foreign ? toPrb(typed, rates()[cur]) : typed; // в базе всегда храним в основной валюте
+    const cur = curEl.value;
+    // Если валюту и сумму в старой записи не трогали, оставляем как было (сумму и курс на день записи)
+    const same = !!(editingId && editOrig && editOrig.cur && cur === editOrig.cur && typed === editOrig.typed && editOrig.rate > 0);
+    const rateUsed = same ? editOrig.rate : (rates()[cur] > 0 ? rates()[cur] : (editOrig && cur === editOrig.cur ? editOrig.rate : 0));
+    const foreign = cur !== state.settings.currency && rateUsed > 0;
+    if (cur !== state.settings.currency && !foreign) { errEl.textContent = 'Для этой валюты нет курса. Выберите основную валюту'; errEl.hidden = false; return; }
+    const amount = same ? editOrig.amount : foreign ? toPrb(typed, rateUsed) : typed; // в базе всегда храним в основной валюте
     if (amount <= 0) { errEl.hidden = false; amountEl.focus(); return; }
     const saveBtn = document.getElementById('save-btn');
     if (saveBtn.disabled) return; // защита от двойного нажатия
     saveBtn.disabled = true;
+    try {
     const fields = {
       type: document.querySelector('input[name=type]:checked').value,
       amount, category: document.querySelector('input[name=type]:checked').value === 'expense' ? document.getElementById('category').value : TYPE_NAMES[document.querySelector('input[name=type]:checked').value],
-      who: document.getElementById('who').value, date: document.getElementById('date').value || todayStr(),
+      who: document.getElementById('who').value, date: document.getElementById('date').value || defaultDate(),
     };
     // Предупреждение, если категория подошла к лимиту или превысила его
     let alerts = [];
@@ -755,12 +765,12 @@ export async function start(store) {
       const after = categoryStatus([...others, { ...fields, id: 'tmp' }], month, state.settings.limits, mandatory());
       alerts = newLimitAlerts(before, after);
     }
-    if (foreign) Object.assign(fields, { origCur: cur, origAmount: typed, rate: rates()[cur] });
+    if (foreign) Object.assign(fields, { origCur: cur, origAmount: typed, rate: rateUsed });
     if (editingId) await store.updateEntry(editingId, foreign ? fields : { ...fields, origCur: null, origAmount: null, rate: null }); // правим существующую запись
     else await store.addEntry(fields);
     if (alerts.length) showAlert(alerts.map((a) => (a.state === 'over' ? `«${a.category}»: ${a.mandatory ? 'записано больше заложенного' : 'лимит превышен на ' + money(a.spent - a.limit).replace(/&nbsp;/g, ' ')}` : `«${a.category}»: почти весь лимит (${Math.round(a.ratio * 100)}%), осталось ${money(a.limit - a.spent).replace(/&nbsp;/g, ' ')}`)));
     dlg.close();
-    saveBtn.disabled = false;
+    } finally { saveBtn.disabled = false; } // кнопка не должна остаться «мёртвой», даже если что-то пошло не так
   });
 
   store.subscribe(reload); // любое изменение данных — перерисовать экран
