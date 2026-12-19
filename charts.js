@@ -9,7 +9,7 @@ export function shortMoney(kop) {
   return `${sign}${Math.round(v)}`;
 }
 
-const W = 340, H = 190, PL = 38, PR = 8, PT = 12, PB = 24;
+const W = 340, H = 190, PL = 46, PR = 8, PT = 12, PB = 24;
 
 // Красивый «потолок» шкалы: 1, 2, 5 × степень десяти.
 function niceMax(v) {
