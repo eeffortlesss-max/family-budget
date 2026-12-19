@@ -32,13 +32,15 @@ setDesign(design());
 
 export async function start(store) {
   const view = document.getElementById('view');
-  const state = { openCats: new Set(), showAll: false, tab: 'home', bview: 'cats', dynMonths: 6, month: monthKey(new Date()), entries: [], settings: null };
+  const state = { openCats: new Set(), rows: 10, tab: 'home', bview: 'cats', dynMonths: 6, month: monthKey(new Date()), entries: [], settings: null };
 
   // ---------- Вспомогательное ----------
   // 125050 -> "1 250,50 MDL"
+  const nfInt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }); // целые суммы
+  const nfFrac = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); // с копейками
   const money = (cents) => {
     const n = cents / 100;
-    const text = n.toLocaleString('ru-RU', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    const text = (n % 1 ? nfFrac : nfInt).format(n);
     return esc(`${text} ${state.settings.currency || ''}`.trim());
   };
   // Перевод «копеек» в текст для поля ввода: 125050 -> "1250,5"
@@ -215,7 +217,7 @@ export async function start(store) {
     const t = monthTotals(state.entries, state.month, mandatory());
     const sp = savingsProgress(state.entries, state.month, state.settings.goal);
     const list = sortEntries(state.entries.filter((e) => e.date.startsWith(state.month)));
-    const shown = state.showAll ? list : list.slice(0, 10);
+    const shown = list.slice(0, state.rows); // длинный список рисуем порциями, чтобы не тормозило
     const rows = list.length
       ? shown.map((e) => `
         <div class="entry" data-edit="${esc(e.id)}" role="button" tabindex="0" aria-label="Изменить запись: ${esc(e.category)}">
@@ -242,8 +244,9 @@ export async function start(store) {
         <div class="bar"><i style="width:${Math.round(g.ratio * 100)}%"></i></div><div class="muted">${bigGoalText(g)}</div></div>`; })() : ''}
       ${limitCard()}
       ${summaryCard()}
-      <h2>${state.showAll ? 'Все записи месяца' : 'Последние записи'}</h2><div class="card list">${rows}</div>
-      ${list.length > 10 ? `<button class="secondary wide" data-show-all>${state.showAll ? 'Свернуть' : `Показать все (${list.length})`}</button>` : ''}
+      <h2>${state.rows > 10 ? 'Записи месяца' : 'Последние записи'}</h2><div class="card list">${rows}</div>
+      ${list.length > shown.length ? `<button class="secondary wide" data-show-all>Показать ещё (${Math.min(50, list.length - shown.length)} из ${list.length - shown.length})</button>` : ''}
+      ${state.rows > 10 && list.length > 10 ? '<button class="secondary wide" data-show-less>Свернуть</button>' : ''}
       ${list.length ? '<p class="muted center hint">Нажмите на запись, чтобы изменить или удалить её</p>' : ''}`;
   }
 
@@ -334,7 +337,7 @@ export async function start(store) {
       return `<details class="cat-row ${hot ? 'is-hot' : ''} ${m ? 'is-mand' : ''}" data-cat="${esc(name)}" ${state.openCats.has(name) ? 'open' : ''}>
         <summary data-cat-sum="${esc(name)}">${iconFor(name)}<span class="cr-name">${esc(name)}</span><span class="cr-sum">${right}</span>
           <div class="bar"><i class="${hot ? 'over' : s.state}" style="width:${Math.min(100, Math.round(s.ratio * 100))}%"></i></div></summary>
-        <div class="cat-body">${note}${catEntries(name)}
+        <div class="cat-body">${note}${state.openCats.has(name) ? catEntries(name) : ''}
           ${m ? `<label class="field">Сумма в месяц (вычитается автоматически)
             <input data-mand-amount="${esc(name)}" inputmode="decimal" value="${toInput(m.amount)}" placeholder="например 3000"></label>`
     : `<label class="field">Лимит на месяц
@@ -465,13 +468,17 @@ export async function start(store) {
   // Числа не должны вылезать за рамки: если не помещаются, уменьшаем шрифт (до 10px). Блоки заранее без переноса и с обрезкой.
   const FIT = '.big, .bl-main b, .bstat b, .rt b, .cr-sum, .entry .sum, .shop-row .price, .chart-row .amt, .mid, .stat b, .chip, .rest-row b, .mini-entry b';
   function fitText(root = view) {
-    root.querySelectorAll(FIT).forEach((el) => {
-      el.style.fontSize = '';
+    const els = [...root.querySelectorAll(FIT)];
+    els.forEach((el) => { el.style.fontSize = ''; });
+    // Сначала только читаем (одна раскладка), потом меняем шрифт лишь у тех, кто не помещается
+    const tight = els.filter((el) => el.scrollWidth > el.clientWidth + 1);
+    tight.forEach((el) => {
       let size = parseFloat(getComputedStyle(el).fontSize);
       while (el.scrollWidth > el.clientWidth + 1 && size > 10) { size -= 1; el.style.fontSize = `${size}px`; }
     });
   }
-  window.addEventListener('resize', () => fitText());
+  let resizeTimer; // при повороте экрана событий много: пересчитываем один раз, когда затихло
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => fitText(), 150); });
   function render() {
     // Если валюта ещё не выбрана — сначала отправляем в настройки.
     if (!state.settings.currency && state.tab !== 'settings') state.tab = 'settings';
@@ -489,7 +496,17 @@ export async function start(store) {
   view.addEventListener('click', async (ev) => {
     if (ev.target.closest('[data-food]')) { await food.onClick(ev); return; } // вкладка «Продукты»
     const sum = ev.target.closest('summary[data-cat-sum]'); // строка категории в «Бюджете»: помним, какие открыты
-    if (sum) { const d = sum.parentElement; setTimeout(() => { if (d.open) state.openCats.add(sum.dataset.catSum); else state.openCats.delete(sum.dataset.catSum); }, 0); return; }
+    if (sum) {
+      const d = sum.parentElement; const name = sum.dataset.catSum;
+      setTimeout(() => {
+        if (d.open) {
+          state.openCats.add(name);
+          const body = d.querySelector('.cat-body'); // записи категории дорисовываем только при открытии
+          if (body && !body.querySelector('.mini-list')) { body.querySelector('label.field')?.insertAdjacentHTML('beforebegin', catEntries(name)); fitText(body); }
+        } else state.openCats.delete(name);
+      }, 0);
+      return;
+    }
     const row = ev.target.closest('[data-edit]');
     if (row) { openEdit(row.dataset.edit); return; }
     const el = ev.target.closest('button');
@@ -499,8 +516,9 @@ export async function start(store) {
     if (el.dataset.dyn) { state.dynMonths = Number(el.dataset.dyn); render(); return; }
     if (el.dataset.go) { state.tab = el.dataset.go; render(); return; }
     if (el.dataset.design) { setDesign(el.dataset.design); render(); return; }
-    if (el.hasAttribute('data-show-all')) { state.showAll = !state.showAll; render(); return; }
-    if (el.dataset.month) { state.month = shiftMonth(state.month, Number(el.dataset.month)); store.setMonth?.(state.month); render(); }
+    if (el.hasAttribute('data-show-all')) { state.rows += 50; render(); return; }
+    if (el.hasAttribute('data-show-less')) { state.rows = 10; render(); window.scrollTo(0, 0); return; }
+    if (el.dataset.month) { state.month = shiftMonth(state.month, Number(el.dataset.month)); state.rows = 10; store.setMonth?.(state.month); render(); }
     if (el.hasAttribute('data-open-add')) openAdd();
     if (el.id === 'export-csv') { await exportCsv(el); return; }
     if (el.id === 'copy-code') { await navigator.clipboard?.writeText(store.currentUser().familyCode); el.textContent = 'Скопировано'; }
@@ -730,7 +748,7 @@ export async function start(store) {
   dlg.addEventListener('focusin', (ev) => { setTimeout(() => { fitDialog(); ev.target.scrollIntoView?.({ block: 'nearest' }); }, 300); });
   const addBtn = document.getElementById('add-btn');
   // Нажатие: плюс увеличивается и делает оборот, и сразу открывается окно (задержка полторы десятых секунды, чтобы анимацию было видно)
-  addBtn.addEventListener('click', () => { addBtn.classList.add('go'); setTimeout(() => { addBtn.classList.remove('go'); openAdd(); }, 160); });
+  addBtn.addEventListener('click', () => { addBtn.classList.add('go'); openAdd(); setTimeout(() => addBtn.classList.remove('go'), 420); });
   document.getElementById('cancel-btn').addEventListener('click', () => dlg.close());
   delBtn.addEventListener('click', async () => {
     const e = state.entries.find((x) => x.id === editingId);
