@@ -9,17 +9,14 @@ const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', '�
 // Защита от «грязного» текста: превращаем <, > и & в безопасные символы.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Пять оформлений. Выбранное помним в телефоне. Старые «warm» и «night» переводим на ближайшие новые.
-const DESIGNS = [
-  ['paper', 'Минимал', '#F5F6F8'], ['graphite', 'Графит', '#0D0E10'], ['matcha', 'Матча', '#F1F4EC'],
-  ['sunset', 'Закат', '#140E17'], ['sakura', 'Сакура', '#FBF2F3'],
-];
+// Три оформления: зелёное, чёрное, розовое. Выбранное помним в телефоне. Прежние названия переводим на ближайшие.
+const DESIGNS = [['matcha', 'Зелёное', '#DCE8D2'], ['graphite', 'Чёрное', '#000000'], ['sakura', 'Розовое', '#F7D6E0']];
 const design = () => {
   const saved = localStorage.getItem('design');
   if (DESIGNS.some((d) => d[0] === saved)) return saved;
-  if (saved === 'night') return 'graphite';
-  if (saved === 'warm') return 'matcha';
-  return matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'paper'; // первый запуск: по теме телефона
+  if (saved === 'night' || saved === 'sunset') return 'graphite';
+  if (saved === 'warm' || saved === 'paper') return 'matcha';
+  return matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'matcha'; // первый запуск: по теме телефона
 };
 function setDesign(name) {
   localStorage.setItem('design', name);
@@ -81,17 +78,27 @@ export async function start(store) {
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+    cat: '<path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7.14-.42 7.74 0 .6.7 1.41.7 3.26C21 18.2 16.5 21 12 21s-9-2.8-9-7.74c0-1.85.7-2.66.7-3.26 0-.6-1.82-7.16-.42-7.74 1.39-.58 4.64.26 6.42 2.26.65-.17 1.33-.26 2-.26z"/><path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.25 16.25h1.5L12 17l-.75-.75z"/>',
+    book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+    microwave: '<rect width="20" height="15" x="2" y="4" rx="2"/><rect width="8" height="7" x="6" y="8" rx="1"/><path d="M18 8v7"/><path d="M6 19v2"/><path d="M18 19v2"/>',
+    pulse: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>',
+    ticket: '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
+    dots: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
     fuel: '<line x1="3" x2="15" y1="22" y2="22"/><line x1="4" x2="14" y1="9" y2="9"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/>',
     sprout: '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>',
   };
   const icon = (key, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[key]}</svg>`;
   // [слово в названии, иконка, цвет]
+  // Иконка по названию категории. Порядок важен: сначала самые точные («учёба» -> учебник, «Мия (кошка)» -> кошка).
   const ICONS = [
-    [/продукт|еда|магазин|супермаркет/i, 'cart', 145], [/транспорт|авто|бензин|машин|такси/i, 'bus', 210],
-    [/кафе|ресторан|обед|кофе/i, 'coffee', 28], [/дом|квартир|коммун|жиль|аренд/i, 'home', 250],
-    [/дет|ребён|ребен|школ|сад/i, 'smile', 330], [/здоров|аптек|врач|медиц/i, 'heart', 355],
-    [/одежд|обув/i, 'shirt', 285], [/подар|праздн/i, 'gift', 315], [/отдых|путеш|отпуск|развлеч|кино/i, 'star', 45],
-    [/связь|интернет|телефон/i, 'phone', 190], [/зарплат|доход/i, 'briefcase', 160], [/мия|кошк|кот\b/i, 'heart', 30], [/учеб|курс/i, 'star', 270], [/рассроч|кредит/i, 'bag', 210], [/другое|прочее|разное/i, 'sparkles', 270],
+    [/мия|кошк|котик|питомец/i, 'cat', 30], [/учеб|учён|универ|школ|курс|репетитор/i, 'book', 270],
+    [/микроволн|рассроч|техник|телевиз|холодил/i, 'microwave', 210], [/аренд|квартир|коммун|жиль|ипотек|\bдом\b/i, 'home', 250],
+    [/связь|интернет|телефон|мобильн/i, 'phone', 190], [/продукт|еда|магазин|супермаркет/i, 'cart', 145],
+    [/бензин|топлив|заправ/i, 'fuel', 25], [/транспорт|авто|машин|такси|проезд/i, 'bus', 215],
+    [/здоров|аптек|врач|медиц|лекарств/i, 'pulse', 355], [/одежд|обув/i, 'shirt', 285],
+    [/развлеч|кино|отдых|путеш|отпуск|игр/i, 'ticket', 320], [/кафе|ресторан|обед|кофе/i, 'coffee', 28],
+    [/дет|ребён|ребен|сад/i, 'smile', 330], [/подар|праздн/i, 'gift', 315],
+    [/зарплат|доход/i, 'briefcase', 160], [/другое|прочее|разное/i, 'dots', 220],
   ];
   // Плашка с иконкой. Для своих категорий цвет берём из «хеша» названия, чтобы он всегда был одинаковым.
   const plate = (key, hue, size = 22) => `<span class="ico" style="--h:${hue}" aria-hidden="true">${icon(key, size)}</span>`;
@@ -522,6 +529,15 @@ export async function start(store) {
   });
 
   // ---------- Окно «Новая запись» ----------
+  // Пока открыто любое окно, страница под ним закреплена: на iPhone свайп иначе прокручивает её и «дёргает» окно.
+  let lockY = 0;
+  const lockPage = () => { if (document.body.classList.contains('locked')) return; lockY = window.scrollY; document.body.style.top = `-${lockY}px`; document.body.classList.add('locked'); };
+  const unlockPage = () => { if (!document.body.classList.contains('locked')) return; document.body.classList.remove('locked'); document.body.style.top = ''; window.scrollTo(0, lockY); };
+  document.querySelectorAll('dialog').forEach((d) => {
+    new MutationObserver(() => { if (document.querySelector('dialog[open]')) lockPage(); else unlockPage(); }).observe(d, { attributes: true, attributeFilter: ['open'] });
+    // Если содержимое окна помещается целиком, свайп внутри окна вообще ничего не должен прокручивать
+    d.addEventListener('touchmove', (ev) => { if (d.scrollHeight <= d.clientHeight + 1) ev.preventDefault(); }, { passive: false });
+  });
   const dlg = document.getElementById('add-dialog');
   const amountEl = document.getElementById('amount');
   const curEl = document.getElementById('amt-cur');

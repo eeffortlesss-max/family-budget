@@ -145,14 +145,14 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   ok(/maximum-scale=1/.test(await p.$eval('meta[name=viewport]', (m) => m.content)) && (await p.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === 'manipulation', 'увеличение двойным нажатием выключено');
   await p.click('[data-tab=settings]');
   const designs = await p.$$eval('.design-opt', (b) => b.map((x) => x.dataset.design));
-  ok(designs.join() === 'paper,graphite,matcha,sunset,sakura', 'пять оформлений: ' + designs.join());
+  ok(designs.join() === 'matcha,graphite,sakura', 'три оформления (зелёное, чёрное, розовое): ' + designs.join());
   const bgs = new Set();
   for (const d of designs) {
     await p.click(`.design-opt[data-design=${d}]`);
     bgs.add(await p.evaluate(() => getComputedStyle(document.body).backgroundColor));
     ok((await p.evaluate(() => document.documentElement.dataset.design)) === d && (await p.evaluate(() => localStorage.getItem('design'))) === d, 'оформление «' + d + '» включается и запоминается');
   }
-  ok(bgs.size === 5, 'у всех пяти оформлений разный фон');
+  ok(bgs.size === 3, 'у трёх оформлений разный фон: ' + [...bgs].join(' | '));
   await p.click(".design-opt[data-design=graphite]");
   await p.click('[data-tab=budget]');
   await p.evaluate(() => { document.querySelectorAll('.cat-row[open]').forEach((d) => d.removeAttribute('open')); scrollTo(0, 0); });
@@ -160,6 +160,21 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.screenshot({path:'/tmp/claude-0/s/079361277099/scratchpad/t-budget.png'});
   const visible = await p.$$eval('.cat-row', (rows) => rows.filter((r) => { const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight - 70; }).length);
   ok(visible >= 6, 'в «Бюджете» на экране помещается минимум 6 категорий сразу: ' + visible);
+  // значки: у каждой категории свой, понятный
+  await p.evaluate(() => { document.querySelectorAll('.cat-row[open]').forEach((d) => d.removeAttribute('open')); });
+  const icons = await p.$$eval('.cat-row', (rows) => Object.fromEntries(rows.map((r) => [r.dataset.cat, r.querySelector('.ico svg').innerHTML])));
+  ok(new Set(Object.values(icons)).size === Object.keys(icons).length && Object.keys(icons).length === 11, 'у всех 11 категорий разные значки');
+  ok(icons['оплата учебы'].includes('M12 7v14'), 'учёба — учебник');
+  ok(icons['аренда квартиры'].includes('M15 21v-8'), 'аренда — домик');
+  ok(icons['мия (кошка)'].includes('M12 5c.67'), 'Мия — кошка');
+  ok(icons['рассрочка микроволновка'].includes('rx="2"') && icons['рассрочка микроволновка'].includes('M18 8v7'), 'рассрочка — микроволновка');
+  // окно «+»: страница под ним закреплена и после закрытия возвращается на то же место
+  await p.evaluate(() => scrollTo(0, 200));
+  await p.click('#add-btn');
+  ok(await p.evaluate(() => document.body.classList.contains('locked') && document.body.style.top === '-200px'), 'пока окно открыто, страница под ним закреплена');
+  await p.click('#cancel-btn');
+  await p.waitForTimeout(100);
+  ok(await p.evaluate(() => !document.body.classList.contains('locked') && Math.abs(scrollY - 200) <= 1), 'после закрытия страница на прежнем месте');
   await p.click('[data-tab=home]');
   await p.click('#add-btn');
   await p.focus('#amount');

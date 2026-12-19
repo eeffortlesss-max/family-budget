@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Семейный бюджет</title>
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#F5F6F8">
+  <meta name="theme-color" content="#DCE8D2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Бюджет">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <script>
     // Оформление выставляем сразу, до отрисовки, чтобы не мигало (то же правило, что в app.js)
     (function () {
-      var ok = ['paper', 'graphite', 'matcha', 'sunset', 'sakura']; var d = localStorage.getItem('design');
-      if (ok.indexOf(d) < 0) d = d === 'night' ? 'graphite' : d === 'warm' ? 'matcha' : (matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'paper');
+      var ok = ['matcha', 'graphite', 'sakura']; var d = localStorage.getItem('design');
+      if (ok.indexOf(d) < 0) d = (d === 'night' || d === 'sunset') ? 'graphite' : (d === 'warm' || d === 'paper') ? 'matcha' : (matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'matcha');
       document.documentElement.dataset.design = d;
     })();
   </script>
@@ -24,7 +24,7 @@
   <main id="view"></main>
 
   <!-- Кнопка «+» для быстрого добавления -->
-  <button id="add-btn" class="fab" aria-label="Добавить запись"><span aria-hidden="true">+</span></button>
+  <button id="add-btn" class="fab" aria-label="Добавить запись"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 
   <!-- Нижняя панель вкладок -->
   <nav id="tabs">
