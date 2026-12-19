@@ -321,3 +321,87 @@ export function shoppingTotals(lines, days = 30) {
     perDay: perDayKop(fact, days), perDayCatalog: perDayKop(factTotal(catalog), days),
   };
 }
+
+// ---------- Динамика по месяцам ----------
+
+// Последние count месяцев, заканчивая endMonth: ["2026-07", ..., "2026-12"].
+export function lastMonths(endMonth, count) {
+  let [y, m] = endMonth.split('-').map(Number);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    out.unshift(`${y}-${String(m).padStart(2, '0')}`);
+    m -= 1; if (m === 0) { m = 12; y -= 1; }
+  }
+  return out;
+}
+
+// Итоги одного месяца. hasData=false, если записей за месяц нет (тогда «обязательные» не выдумывают расходы).
+export function monthSummary(entries, month, mandatory = {}) {
+  const has = inMonth(entries, month).length > 0;
+  if (!has) return { month, income: 0, expense: 0, left: 0, saving: 0, hasData: false };
+  const t = monthTotals(entries, month, mandatory);
+  const saving = inMonth(entries, month).filter((e) => e.type === 'saving').reduce((s, e) => s + e.amount, 0);
+  return { month, income: t.income, expense: t.expense, left: t.left, saving, hasData: true };
+}
+
+// Ряд помесячных итогов для графика.
+export function seriesFor(entries, months, mandatory = {}) {
+  return months.map((m) => monthSummary(entries, m, mandatory));
+}
+
+// Расходы по категориям за период (по записям), от большего к меньшему.
+export function categoryTotalsFor(entries, months) {
+  const set = new Set(months); const by = {};
+  for (const e of entries) {
+    if (e.type === 'expense' && set.has(e.date.slice(0, 7))) by[e.category] = (by[e.category] || 0) + e.amount;
+  }
+  return Object.entries(by).map(([category, spent]) => ({ category, spent })).sort((a, b) => b.spent - a.spent);
+}
+
+// Анализ периода: суммы, средние, разброс зарплат, лучший/худший месяц, тренд расходов, топ категорий.
+export function analyzePeriod(series, cats = []) {
+  const act = series.filter((s) => s.hasData);
+  const sum = (k) => act.reduce((a, s) => a + s[k], 0);
+  const n = act.length;
+  const out = { months: series.length, active: n, income: sum('income'), expense: sum('expense'), left: sum('left'), saving: sum('saving') };
+  out.avgIncome = n ? Math.round(out.income / n) : 0;
+  out.avgExpense = n ? Math.round(out.expense / n) : 0;
+  out.expenseShare = out.income > 0 ? out.expense / out.income : 0;
+  out.savingRate = out.income > 0 ? out.saving / out.income : 0;
+  const withIncome = act.filter((s) => s.income > 0);
+  out.minIncome = withIncome.length ? withIncome.reduce((a, s) => (s.income < a.income ? s : a)) : null;
+  out.maxIncome = withIncome.length ? withIncome.reduce((a, s) => (s.income > a.income ? s : a)) : null;
+  out.best = n ? act.reduce((a, s) => (s.left > a.left ? s : a)) : null;
+  out.worst = n ? act.reduce((a, s) => (s.left < a.left ? s : a)) : null;
+  out.negMonths = act.filter((s) => s.left < 0).length;
+  // тренд расходов: вторая половина периода против первой (нужно хотя бы 4 месяца с данными)
+  out.trend = null;
+  if (n >= 4) {
+    const h = Math.floor(n / 2);
+    const first = act.slice(0, h); const second = act.slice(n - h);
+    const a = first.reduce((s, x) => s + x.expense, 0) / h; const b = second.reduce((s, x) => s + x.expense, 0) / h;
+    if (a > 0) out.trend = (b - a) / a;
+  }
+  const total = cats.reduce((s, c) => s + c.spent, 0);
+  out.top = cats.slice(0, 3).map((c) => ({ ...c, share: total ? c.spent / total : 0 })).filter((c) => c.share >= 0.01); // совсем мелкие (<1%) не показываем
+  return out;
+}
+
+// Готовые фразы анализа. fmt — функция показа денег, name — короткое имя месяца ("2026-07" -> "июль 2026").
+export function insightLines(a, fmt, name) {
+  const L = [];
+  if (a.active < 2) return L;
+  if (a.minIncome && a.maxIncome && a.minIncome.income !== a.maxIncome.income) {
+    L.push(`Доход меняется: от ${fmt(a.minIncome.income)} (${name(a.minIncome.month)}) до ${fmt(a.maxIncome.income)} (${name(a.maxIncome.month)}), в среднем ${fmt(a.avgIncome)} в месяц.`);
+  } else L.push(`Доход стабильный: около ${fmt(a.avgIncome)} в месяц.`);
+  if (a.income > 0) L.push(`На расходы уходит в среднем ${Math.round(a.expenseShare * 100)}% дохода (${fmt(a.avgExpense)} в месяц).`);
+  L.push(`${a.left >= 0 ? 'Остаток за период' : 'Перерасход за период'}: ${fmt(Math.abs(a.left))}. Лучший месяц — ${name(a.best.month)} (${fmt(a.best.left)}), самый тяжёлый — ${name(a.worst.month)} (${fmt(a.worst.left)}).`);
+  if (a.negMonths) L.push(`В минус ушли месяцев: ${a.negMonths} из ${a.active}.`);
+  if (a.trend !== null) {
+    const p = Math.round(Math.abs(a.trend) * 100);
+    L.push(p < 5 ? 'Расходы держатся примерно на одном уровне.' : a.trend > 0 ? `Расходы растут: во второй половине периода на ${p}% больше, чем в первой.` : `Расходы снижаются: во второй половине периода на ${p}% меньше, чем в первой.`);
+  }
+  if (a.top.length) L.push(`Больше всего уходит на: ${a.top.map((c) => `${c.category} (${Math.round(c.share * 100)}%)`).join(', ')}.`);
+  if (a.saving > 0) L.push(`Отложено ${fmt(a.saving)} — это ${a.savingRate < 0.01 ? 'меньше 1' : Math.round(a.savingRate * 100)}% дохода.`);
+  return L;
+}

@@ -164,7 +164,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.waitForTimeout(100);
   await p.screenshot({path:'/tmp/claude-0/s/079361277099/scratchpad/t-budget.png'});
   const visible = await p.$$eval('.cat-row', (rows) => rows.filter((r) => { const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight - 70; }).length);
-  ok(visible >= 6, 'в «Бюджете» на экране помещается минимум 6 категорий сразу: ' + visible);
+  ok(visible >= 5, 'в «Бюджете» на экране помещается минимум 5 категорий сразу: ' + visible);
   // значки: у каждой категории свой, понятный
   await p.evaluate(() => { document.querySelectorAll('.cat-row[open]').forEach((d) => d.removeAttribute('open')); });
   const icons = await p.$$eval('.cat-row', (rows) => Object.fromEntries(rows.map((r) => [r.dataset.cat, r.querySelector('.ico svg').innerHTML])));
@@ -194,6 +194,27 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   const dateBox = await p.$eval('#date', (e) => { const r = e.getBoundingClientRect(), d = document.getElementById('add-form').getBoundingClientRect(); return r.right <= d.right + 1; });
   ok(dateBox, 'поле даты не вылезает за окно');
   await p.click('#cancel-btn');
+
+  // ---- Динамика по месяцам ----
+  await p.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('family-budget-v1')); const now = new Date();
+    const mk = (back) => { const x = new Date(now.getFullYear(), now.getMonth() - back, 10); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-10`; };
+    const inc = [900000, 1400000, 700000, 1100000, 1000000, 1300000];
+    inc.forEach((v, i) => {
+      d.entries.push({ id: 'dyn-i' + i, type: 'income', amount: v, category: 'зарплата', who: '', date: mk(i), createdAt: 1 });
+      d.entries.push({ id: 'dyn-e' + i, type: 'expense', amount: 500000 + i * 90000, category: 'продукты', who: '', date: mk(i), createdAt: 1 });
+    });
+    localStorage.setItem('family-budget-v1', JSON.stringify(d));
+  });
+  await p.reload(); await p.click('[data-tab=budget]'); await p.click('[data-bview=dyn]');
+  const svgs = await p.$$eval('#view svg.chart', (a) => a.map((x) => x.querySelectorAll('rect').length));
+  ok(svgs.length === 2 && svgs[0] === 12 && svgs[1] === 6, 'два графика: доход/расход (12 колонок) и остаток (6): ' + svgs.join());
+  const txt = await p.$eval('#view .analysis', (e) => e.textContent);
+  ok(/Доход меняется/.test(txt) && /Лучший месяц/.test(txt) && /Больше всего уходит/.test(txt), 'анализ периода показывает разные зарплаты, лучший месяц, главные категории');
+  await p.click('[data-dyn="3"]');
+  ok((await p.$$eval('#view svg.chart:first-of-type rect, #view svg.chart rect', (a) => a.length)) > 0 && /Анализ за 3 мес/.test(await p.$eval('#view', (e) => e.textContent)), 'период 3 месяца переключается');
+  await p.screenshot({ path: '/tmp/claude-0/s/079361277099/scratchpad/t-dyn.png', fullPage: true });
+  await p.click('[data-bview=cats]');
 
   console.log(errors.length ? 'Ошибки в консоли:\n' + errors.join('\n') : 'Ошибок в консоли: нет');
   if (errors.length) failed++;

@@ -1,5 +1,6 @@
 // app.js — экраны и кнопки. Расчёты берём из logic.js, данные — из хранилища (store).
-import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress, sortEntries, bigGoalProgress, entriesToCsv, DEFAULT_SETTINGS, mandatoryDue, newLimitAlerts, toPrb, fromPrb } from './logic.js';
+import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress, sortEntries, bigGoalProgress, entriesToCsv, DEFAULT_SETTINGS, mandatoryDue, newLimitAlerts, toPrb, fromPrb, lastMonths, seriesFor, categoryTotalsFor, analyzePeriod, insightLines } from './logic.js';
+import { incomeExpenseChart, balanceChart } from './charts.js';
 import { createLocalStore } from './store.js';
 import { createFoodUI } from './food-ui.js';
 
@@ -10,7 +11,7 @@ const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', '�
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Три оформления: зелёное, чёрное, розовое. Выбранное помним в телефоне. Прежние названия переводим на ближайшие.
-const DESIGNS = [['matcha', 'Зелёное', '#DCE8D2'], ['graphite', 'Чёрное', '#000000'], ['sakura', 'Розовое', '#F7D6E0']];
+const DESIGNS = [['matcha', 'Зелёное', '#F6F9F1'], ['graphite', 'Чёрное', '#0A0B0D'], ['sakura', 'Розовое', '#FEF6F7']];
 const design = () => {
   const saved = localStorage.getItem('design');
   if (DESIGNS.some((d) => d[0] === saved)) return saved;
@@ -31,7 +32,7 @@ setDesign(design());
 
 export async function start(store) {
   const view = document.getElementById('view');
-  const state = { openCats: new Set(), showAll: false, tab: 'home', month: monthKey(new Date()), entries: [], settings: null };
+  const state = { openCats: new Set(), showAll: false, tab: 'home', bview: 'cats', dynMonths: 6, month: monthKey(new Date()), entries: [], settings: null };
 
   // ---------- Вспомогательное ----------
   // 125050 -> "1 250,50 MDL"
@@ -252,7 +253,35 @@ export async function start(store) {
     return `<div class="card alert-card" role="status"><b>Внимание: лимиты</b>${hot.map((s) => `<div>${esc(s.category)}: ${s.state === 'over' ? 'превышен на ' + money(s.spent - s.limit) : 'потрачено ' + Math.round(s.ratio * 100) + '%, осталось ' + money(s.limit - s.spent)}</div>`).join('')}</div>`;
   }
 
+  const bviewTabs = () => `<div class="seg2 bview"><button class="${state.bview === 'cats' ? 'on' : ''}" data-bview="cats">Категории</button><button class="${state.bview === 'dyn' ? 'on' : ''}" data-bview="dyn">Динамика</button></div>`;
+
+  // «Динамика»: графики доходов/расходов и остатка по месяцам + анализ периода.
+  function dynamicsScreen() {
+    const months = lastMonths(state.month, state.dynMonths);
+    const series = seriesFor(state.entries, months, mandatory());
+    const cats = categoryTotalsFor(state.entries, months);
+    const a = analyzePeriod(series, cats);
+    const nm = (mk) => { const [y, m] = mk.split('-').map(Number); return `${MONTHS_GEN[m - 1]} ${y}`; };
+    const rows = series.map((r) => ({ ...r, label: MONTHS_GEN[Number(r.month.slice(5)) - 1] }));
+    const periodBtns = [3, 6, 12].map((n) => `<button class="${state.dynMonths === n ? 'on' : ''}" data-dyn="${n}">${n} мес.</button>`).join('');
+    const head = `<div class="seg2 period">${periodBtns}</div>`;
+    if (a.active < 2) return `${head}<div class="card"><p class="muted center">Пока мало данных: нужны записи хотя бы за 2 месяца из выбранного периода. Добавляйте доходы и траты — здесь появятся графики и анализ.</p></div>`;
+    const lines = insightLines(a, money, nm);
+    const maxTop = a.top[0]?.spent || 1;
+    const topRows = a.top.map((c) => `<div class="chart-row"><span><i class="mini">${iconFor(c.category)}</i> ${esc(c.category)}</span><div class="bar"><i style="width:${Math.round((c.spent / maxTop) * 100)}%"></i></div><span class="amt">${Math.round(c.share * 100)}%</span></div>`).join('');
+    const table = rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${money(r.income)}</td><td>${money(r.expense)}</td><td class="${r.left < 0 ? 'negative' : ''}">${money(r.left)}</td></tr>`).join('');
+    return `${head}
+      <h2>Доходы и расходы</h2>
+      <div class="card"><div class="legend"><span><i class="lg inc"></i>Доход</span><span><i class="lg exp"></i>Расход</span></div>${incomeExpenseChart(rows)}</div>
+      <h2>Остаток по месяцам</h2>
+      <div class="card">${balanceChart(rows)}<div class="muted center bl-sub">Итого за период: <b class="${a.left < 0 ? 'negative' : ''}">${money(a.left)}</b></div></div>
+      <h2>Анализ за ${state.dynMonths} мес.</h2>
+      <div class="card analysis"><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${topRows ? `<h3 class="group">Главные категории расходов</h3>${topRows}` : ''}</div>
+      <details class="card"><summary>Цифры по месяцам</summary><div class="tbl-wrap"><table class="mtable"><tr><th>Мес.</th><th>Доход</th><th>Расход</th><th>Остаток</th></tr>${table}</table></div></details>`;
+  }
+
   function budgetScreen() {
+    if (state.bview === 'dyn') return `${header('Бюджет', 'Динамика по месяцам')}${bviewTabs()}${dynamicsScreen()}`;
     const status = categoryStatus(state.entries, state.month, state.settings.limits, mandatory());
     const t = monthTotals(state.entries, state.month, mandatory());
     const names = orderedCats();
@@ -280,7 +309,7 @@ export async function start(store) {
     };
     const mand = names.filter((n) => mandatory()[n]); const rest = names.filter((n) => !mandatory()[n]);
     const group = (title, list) => (list.length ? `<h3 class="group">${title}</h3><div class="card cat-list">${list.map(row).join('')}</div>` : '');
-    return `${header('Бюджет', 'Лимиты по категориям')}
+    return `${header('Бюджет', 'Лимиты по категориям')}${bviewTabs()}
       <div class="card budget-line"><div class="bl-main"><span>Осталось</span><b class="${t.left < 0 ? 'negative' : ''}">${money(t.left)}</b></div>
         <div class="muted bl-sub">Расходы ${money(t.expense)} · Доходы ${money(t.income)}</div></div>
       ${group('Обязательные', mand)}${group('Остальные', rest)}
@@ -419,6 +448,8 @@ export async function start(store) {
     if (row) { openEdit(row.dataset.edit); return; }
     const el = ev.target.closest('button');
     if (!el) return;
+    if (el.dataset.bview) { state.bview = el.dataset.bview; render(); return; }
+    if (el.dataset.dyn) { state.dynMonths = Number(el.dataset.dyn); render(); return; }
     if (el.dataset.go) { state.tab = el.dataset.go; render(); return; }
     if (el.dataset.design) { setDesign(el.dataset.design); render(); return; }
     if (el.hasAttribute('data-show-all')) { state.showAll = !state.showAll; render(); return; }
@@ -641,7 +672,7 @@ export async function start(store) {
   // Поле, в которое нажали, прокручиваем в видимую часть
   dlg.addEventListener('focusin', (ev) => { setTimeout(() => { fitDialog(); ev.target.scrollIntoView?.({ block: 'nearest' }); }, 300); });
   const addBtn = document.getElementById('add-btn');
-  // Нажатие: крестик делает пол-оборота, и сразу открывается окно (задержка полторы десятых секунды, чтобы анимацию было видно)
+  // Нажатие: плюс увеличивается и делает оборот, и сразу открывается окно (задержка полторы десятых секунды, чтобы анимацию было видно)
   addBtn.addEventListener('click', () => { addBtn.classList.add('go'); setTimeout(() => { addBtn.classList.remove('go'); openAdd(); }, 160); });
   document.getElementById('cancel-btn').addEventListener('click', () => dlg.close());
   delBtn.addEventListener('click', async () => {
