@@ -203,6 +203,25 @@ export function lineKop(item) {
   return item.price * item.qty;
 }
 
+// Примерная цена рецепта в копейках: считаем по доле упаковки (без округления до целых упаковок), с отходами.
+// products — каталог { id: { kind, price, packSize, waste } }. Продукт без цены или без размера упаковки пропускаем.
+export function recipeCostKop(recipe, products) {
+  let sum = 0;
+  for (const ing of recipe?.ingredients || []) {
+    const p = products?.[ing.productId]; if (!p) continue;
+    const gross = grossNeed(ing.amount, p.waste || 0);
+    if (p.kind === 'weight') sum += (p.price * gross) / 1000;
+    else if (p.kind === 'piece') sum += p.price * gross;
+    else if (p.packSize > 0) sum += (p.price * gross) / p.packSize;
+  }
+  return Math.round(sum);
+}
+// Цена на один день: завтрак считается на день, а готовка на несколько дней делится на число дней хранения.
+export function recipeDayKop(recipe, products) {
+  const total = recipeCostKop(recipe, products);
+  return recipe?.type === 'cook' ? Math.round(total / Math.max(1, recipe.keepDays || 1)) : total;
+}
+
 // Плановая сумма списка: у каждой позиции есть planKop.
 export function planTotal(lines) {
   return lines.reduce((sum, l) => sum + l.planKop, 0);

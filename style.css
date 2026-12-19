@@ -416,3 +416,5 @@ html[data-design="graphite"] { --bg-grad: radial-gradient(120% 50% at 15% 0%, rg
 html[data-design="sakura"] { --bg-grad: radial-gradient(120% 50% at 80% 0%, rgba(40,150,230,.34), transparent 62%), radial-gradient(90% 45% at 0% 40%, rgba(20,100,170,.30), transparent 66%), radial-gradient(120% 30% at 30% 100%, rgba(40,150,230,.28), transparent 70%), radial-gradient(70% 25% at 90% 72%, rgba(60,200,230,.16), transparent 70%), linear-gradient(180deg, #06182A 0%, #05121F 55%, #030A14 100%); }
 
 .hero.neg { background: linear-gradient(150deg, #A8362D 0%, #5A1A1C 100%); }
+
+button.pick .pick-price { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }

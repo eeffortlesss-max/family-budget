@@ -1,7 +1,7 @@
 // food-ui.js — вкладка «Продукты»: экраны, окна редактирования и нажатия.
 // Расчёты берём из logic.js, данные — из хранилища (store.getMeta / patchMeta).
 // app.js создаёт эту вкладку одной строкой (createFoodUI) и передаёт нужные помощники.
-import { parseAmount, dayNumber, dinnerRun, buildShoppingList, shoppingTotals, grossNeed } from './logic.js';
+import { parseAmount, dayNumber, dinnerRun, buildShoppingList, shoppingTotals, grossNeed, recipeDayKop } from './logic.js';
 import { loadStarterSet, menuDocId, starterSet } from './food-data.js';
 
 const SLOT_NAMES = { breakfast: 'Завтрак', dinner: 'Ужин' };
@@ -379,10 +379,11 @@ export function createFoodUI(ctx) {
     };
     const slotOf = (r) => r.slot || (r.type === 'day' ? 'breakfast' : 'dinner');
     const options = Object.entries(ui.food.recipes).map(([id, r]) => ({ id, ...r })).filter((r) => slotOf(r) === sheet.slot && !r.hidden && r.id !== currentId)
-      .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+      .map((r) => ({ ...r, dayKop: recipeDayKop(r, ui.food.products) }))
+      .sort((a, b) => (a.dayKop - b.dayKop) || a.name.localeCompare(b.name, 'ru')); // сначала дешёвые
     const rows = options.map((r) => {
       const miss = check(r);
-      return `<button type="button" class="pick" data-sheet="pick" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><span class="${miss.length ? 'warn-text' : 'ok-text'}">${miss.length ? 'Не хватит: ' + esc(miss.join(', ')) : 'Продуктов хватит'}</span></button>`;
+      return `<button type="button" class="pick" data-sheet="pick" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><span class="pick-price">≈ ${money(r.dayKop)} в день</span><span class="${miss.length ? 'warn-text' : 'ok-text'}">${miss.length ? 'Нужно докупить: ' + esc(miss.join(', ')) : 'Продуктов хватит'}</span></button>`;
     }).join('');
     const run = sheet.run;
     const span = run && run.to > run.from ? `Замена касается всех ${run.to - run.from + 1} дней этого ужина (с ${run.from} по ${run.to}).` : '';

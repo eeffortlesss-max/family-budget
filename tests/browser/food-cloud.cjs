@@ -87,7 +87,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.waitForSelector('.hero-day');
   let d = await db();
   ok(Object.keys(d['families/FAM1/meta/products'].items).length === 39, 'в облако записан каталог из 39 продуктов');
-  ok(Object.keys(d['families/FAM1/meta/recipes'].items).length === 32, 'записано 32 рецепта');
+  ok(Object.keys(d['families/FAM1/meta/recipes'].items).length === 71, 'записано 71 рецепт');
   ok(Object.keys(d[MENU].days).length === 30 && d[MENU].startDate, 'записано меню на 30 дней с датой начала');
   await p.click('[data-food=seg][data-v=shop]');
   await p.waitForSelector('.shop-row');

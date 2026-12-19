@@ -1,7 +1,7 @@
 // Тесты списка покупок и дней меню.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayNumber, dinnerRun, buildShoppingList, shoppingTotals } from '../logic.js';
+import { dayNumber, dinnerRun, buildShoppingList, shoppingTotals, recipeCostKop, recipeDayKop } from '../logic.js';
 import { starterSet } from '../food-data.js';
 
 const set = () => starterSet();
@@ -146,4 +146,30 @@ test('«Изменилось после покупки» и когда меню 
   assert.equal(line(changed2, 'p-rice').priceChanged, true); // покажем пометку, купленное не меняем
   assert.equal(line(changed2, 'p-rice').qty, 1);
   assert.equal(line(changed2, 'p-rice').planKop, 2350);
+});
+
+// ---------- цена рецепта ----------
+test('recipeCostKop: считает по доле упаковки, штукам и весу, с отходами', () => {
+  const products = {
+    a: { kind: 'pack', price: 1000, packSize: 500, waste: 0 },   // 10 коп за грамм ... 1000/500 = 2 коп/г
+    b: { kind: 'piece', price: 300, packSize: 1, waste: 0 },
+    c: { kind: 'weight', price: 6800, packSize: 0, waste: 0 },   // 68,00 за кг
+    d: { kind: 'pack', price: 2000, packSize: 20000, waste: 15 }, // картошка с отходами
+    e: { kind: 'pack', price: 900, packSize: 0, waste: 0 },       // нет размера упаковки — пропускаем
+  };
+  const r = { type: 'day', keepDays: 1, ingredients: [{ productId: 'a', amount: 250 }, { productId: 'b', amount: 2 }, { productId: 'c', amount: 500 }, { productId: 'e', amount: 100 }, { productId: 'нет', amount: 1 }] };
+  assert.equal(recipeCostKop(r, products), 500 + 600 + 3400);
+  assert.equal(recipeCostKop({ ingredients: [{ productId: 'd', amount: 1700 }] }, products), 200); // 1700 г нетто → 2000 г с отходами → 2000/20000*2000
+});
+test('recipeDayKop: ужин на несколько дней делится на дни хранения, завтрак — нет', () => {
+  const products = { c: { kind: 'weight', price: 10000, packSize: 0, waste: 0 } };
+  const ing = [{ productId: 'c', amount: 600 }];
+  assert.equal(recipeDayKop({ type: 'cook', keepDays: 3, ingredients: ing }, products), 2000);
+  assert.equal(recipeDayKop({ type: 'day', keepDays: 1, ingredients: ing }, products), 6000);
+});
+test('стартовые рецепты: у каждого есть цена и все продукты из каталога использованы (кроме кефира без упаковки)', () => {
+  const s = starterSet(); const used = new Set();
+  for (const r of Object.values(s.recipes)) { assert.ok(recipeCostKop(r, s.products) > 0); r.ingredients.forEach((i) => used.add(i.productId)); }
+  const unused = Object.keys(s.products).filter((id) => !used.has(id));
+  assert.deepEqual(unused, ['p-kefir25']);
 });
