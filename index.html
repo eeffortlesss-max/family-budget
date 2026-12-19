@@ -2,15 +2,21 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Семейный бюджет</title>
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#FBF4E8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1A1714" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F5F6F8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Бюджет">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <script>document.documentElement.dataset.design = localStorage.getItem('design') === 'night' ? 'night' : 'warm';</script>
+  <script>
+    // Оформление выставляем сразу, до отрисовки, чтобы не мигало (то же правило, что в app.js)
+    (function () {
+      var ok = ['paper', 'graphite', 'matcha', 'sunset', 'sakura']; var d = localStorage.getItem('design');
+      if (ok.indexOf(d) < 0) d = d === 'night' ? 'graphite' : d === 'warm' ? 'matcha' : (matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'paper');
+      document.documentElement.dataset.design = d;
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>

@@ -37,18 +37,19 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.selectOption('#set-currency', 'PRB');
   await p.click('#save-settings');
   await p.waitForSelector('.hero');
+  const openCat = async (name) => { const d = await p.$(`details[data-cat="${name}"]`); if (!(await d.evaluate((e) => e.open))) await p.click(`summary[data-cat-sum="${name}"]`); };
   const heroText = async () => (await text('.hero')).replace(/\u00A0/g, ' ');
 
-  await p.waitForFunction(() => /25,90/.test(document.querySelector('.rates')?.textContent.replace(/\u00A0/g, ' ') || ''));
+  await p.waitForFunction(() => /25,90/.test(document.querySelector('.rates-card')?.textContent.replace(/\u00A0/g, ' ') || ''));
   ok(true, 'цена А-95 25,90 подтянулась из fuel.json сама');
   console.log('Курс на Главной и категории');
-  await p.waitForFunction(() => /16,35/.test(document.querySelector('.rates')?.textContent || ''));
-  ok(/17,50/.test(await text('.rates')), 'на Главной сам подтянулся курс: официальный 16,10 + надбавка 0,25 = 16,35, евро 17,50');
+  await p.waitForFunction(() => /16,35/.test(document.querySelector('.rates-card')?.textContent || ''));
+  ok(/17,50/.test(await text('.rates-card')), 'на Главной сам подтянулся курс: официальный 16,10 + надбавка 0,25 = 16,35, евро 17,50');
   ok((await store()).settings.v2 === true, 'настройки переведены на новый набор (v2)');
   await p.click('[data-tab=budget]');
-  const names = await p.$$eval('.cat .cat-head b', (els) => els.map((e) => e.textContent.replace('обязательно', '').trim()));
+  const names = await p.$$eval('.cat-row .cr-name', (els) => els.map((e) => e.textContent.replace('обязательно', '').trim()));
   ok(names.join('|') === 'аренда квартиры|оплата учебы|оплата связи|мия (кошка)|рассрочка микроволновка|продукты|транспорт|здоровье|одежда|развлечения|другое', 'категории: обязательные первыми: ' + names.join(', '));
-  ok((await p.$$('.cat .tag')).length === 5, 'у пяти категорий метка «обязательно»');
+  ok((await p.$$('.cat-row.is-mand')).length === 5, 'пять категорий в группе «Обязательные»');
 
   console.log('Обязательные траты вычитаются автоматически');
   await p.click('[data-tab=home]');
@@ -59,6 +60,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.waitForSelector('.entry');
   ok(/9 600,16/.test(await heroText()), 'от дохода 10 000 вычтена рассрочка 399,84: осталось 9 600,16 (' + (await heroText()).replace(/\s+/g, ' ') + ')');
   await p.click('[data-tab=budget]');
+  await openCat('аренда квартиры');
   await p.fill('[data-mand-amount="аренда квартиры"]', '3000');
   await p.press('[data-mand-amount="аренда квартиры"]', 'Tab');
   await p.waitForTimeout(300);
@@ -67,14 +69,16 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
 
   console.log('Свой обязательный платёж и снятие галочки');
   await p.click('[data-tab=budget]');
+  await openCat('транспорт');
   await p.click('[data-mand-toggle="транспорт"]');
   await p.waitForSelector('[data-mand-amount="транспорт"]');
-  ok((await p.$$('.cat .tag')).length === 6, 'транспорт стал обязательным и поднялся наверх');
+  ok((await p.$$('.cat-row.is-mand')).length === 6, 'транспорт стал обязательным и поднялся наверх');
   await p.click('[data-mand-toggle="транспорт"]');
   await p.waitForSelector('[data-limit="транспорт"]');
-  ok((await p.$$('.cat .tag')).length === 5, 'галочку сняли: снова обычная категория');
+  ok((await p.$$('.cat-row.is-mand')).length === 5, 'галочку сняли: снова обычная категория');
 
   console.log('Лимит: красная подсветка и уведомление');
+  await openCat('продукты');
   await p.fill('[data-limit="продукты"]', '100');
   await p.press('[data-limit="продукты"]', 'Tab');
   await p.waitForTimeout(300);
@@ -88,7 +92,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.waitForSelector('.alert-card');
   ok((await p.$$('.alert-card')).length === 1, 'на Главной красный блок про лимиты');
   await p.click('[data-tab=budget]');
-  ok((await p.$$('.cat.is-hot')).length === 1, 'карточка «продукты» подсвечена красным');
+  ok((await p.$$('.cat-row.is-hot')).length === 1, 'карточка «продукты» подсвечена красным');
 
   console.log('Траты в долларах');
   await p.click('[data-tab=home]');
@@ -100,7 +104,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   ok(/98,10/.test(eq) && /16,35/.test(eq), 'под суммой видно пересчёт и курс: ' + eq);
   await p.selectOption('#category', 'здоровье');
   await p.click('#save-btn');
-  await p.waitForFunction(() => /6 \$/.test(document.querySelector('.card.list').textContent.replace(/\u00A0/g, ' ')));
+  await p.waitForFunction(() => /6 USD/.test(document.querySelector('.card.list').textContent.replace(/\u00A0/g, ' ')));
   const saved = (await store()).entries.find((x) => x.origCur === 'USD');
   ok(saved && saved.amount === 9810 && saved.origAmount === 600 && saved.rate === 1635, 'в базе: 98,10 PRB, 6 $ и курс сохранены');
   await p.click('.entry:has-text("здоровье")');
@@ -120,7 +124,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.click('#save-btn');
   await p.waitForTimeout(300);
   await p.click('[data-tab=savings]');
-  ok(/10 \$/.test((await text('#view')).replace(/\u00A0/g, ' ')), 'в копилке видно «10 $»');
+  ok(/10 USD/.test((await text('#view')).replace(/\u00A0/g, ' ')), 'в копилке видно «10 USD»');
   await p.click('[data-tab=settings]');
   ok(/каждый день/.test(await text('.auto-line')), 'в настройках написано, что курс обновляется сам');
   await p.click('details.manual > summary');
@@ -131,10 +135,43 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.click('#save-rates');
   await p.waitForTimeout(300);
   await p.click('[data-tab=home]');
-  const strip = (await text('.rates')).replace(/\u00A0/g, ' ');
+  const strip = (await text('.rates-card')).replace(/\u00A0/g, ' ');
   ok(/17,80/.test(strip) && /25,90/.test(strip) && /16,35/.test(strip), 'автоматический курс выключен: свой 16,35 и 17,80, а бензин сам 25,90 (не вписанные 21,50): ' + strip.replace(/\s+/g, ' '));
   await p.click('#add-btn');
   ok((await p.$$eval('#amt-cur option', (o) => o.map((x) => x.value))).join() === 'PRB,USD,EUR', 'в списке валют появился евро');
+  await p.click('#cancel-btn');
+
+  console.log('Оформления, компактный бюджет, клавиатура при смене типа');
+  ok(/maximum-scale=1/.test(await p.$eval('meta[name=viewport]', (m) => m.content)) && (await p.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === 'manipulation', 'увеличение двойным нажатием выключено');
+  await p.click('[data-tab=settings]');
+  const designs = await p.$$eval('.design-opt', (b) => b.map((x) => x.dataset.design));
+  ok(designs.join() === 'paper,graphite,matcha,sunset,sakura', 'пять оформлений: ' + designs.join());
+  const bgs = new Set();
+  for (const d of designs) {
+    await p.click(`.design-opt[data-design=${d}]`);
+    bgs.add(await p.evaluate(() => getComputedStyle(document.body).backgroundColor));
+    ok((await p.evaluate(() => document.documentElement.dataset.design)) === d && (await p.evaluate(() => localStorage.getItem('design'))) === d, 'оформление «' + d + '» включается и запоминается');
+  }
+  ok(bgs.size === 5, 'у всех пяти оформлений разный фон');
+  await p.click(".design-opt[data-design=graphite]");
+  await p.click('[data-tab=budget]');
+  await p.evaluate(() => { document.querySelectorAll('.cat-row[open]').forEach((d) => d.removeAttribute('open')); scrollTo(0, 0); });
+  await p.waitForTimeout(100);
+  await p.screenshot({path:'/tmp/claude-0/s/079361277099/scratchpad/t-budget.png'});
+  const visible = await p.$$eval('.cat-row', (rows) => rows.filter((r) => { const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight - 70; }).length);
+  ok(visible >= 6, 'в «Бюджете» на экране помещается минимум 6 категорий сразу: ' + visible);
+  await p.click('[data-tab=home]');
+  await p.click('#add-btn');
+  await p.focus('#amount');
+  await p.fill('#amount', '5');
+  await p.click('#type-seg label:nth-child(2)');
+  ok(await p.evaluate(() => document.activeElement.id === 'amount'), 'после выбора «Доход» фокус остался в сумме (клавиатура не закрылась)');
+  await p.click('#type-seg label:nth-child(3)');
+  ok(await p.evaluate(() => document.activeElement.id === 'amount') && (await p.inputValue('#amount')) === '5', 'и после «Накопление» тоже, сумма не пропала');
+  const opts = await p.$$eval('#amt-cur option', (o) => o.map((x) => x.textContent));
+  ok(opts.join() === 'PRB,USD,EUR', 'в списке валют просто коды без знаков: ' + opts.join());
+  const dateBox = await p.$eval('#date', (e) => { const r = e.getBoundingClientRect(), d = document.getElementById('add-form').getBoundingClientRect(); return r.right <= d.right + 1; });
+  ok(dateBox, 'поле даты не вылезает за окно');
   await p.click('#cancel-btn');
 
   console.log(errors.length ? 'Ошибки в консоли:\n' + errors.join('\n') : 'Ошибок в консоли: нет');

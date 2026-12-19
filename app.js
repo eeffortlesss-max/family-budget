@@ -9,21 +9,32 @@ const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', '�
 // Защита от «грязного» текста: превращаем <, > и & в безопасные символы.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Выбранное оформление («warm» — тёплое, «night» — ночное) помним в телефоне.
-const design = () => (localStorage.getItem('design') === 'night' ? 'night' : 'warm');
+// Пять оформлений. Выбранное помним в телефоне. Старые «warm» и «night» переводим на ближайшие новые.
+const DESIGNS = [
+  ['paper', 'Минимал', '#F5F6F8'], ['graphite', 'Графит', '#0D0E10'], ['matcha', 'Матча', '#F1F4EC'],
+  ['sunset', 'Закат', '#140E17'], ['sakura', 'Сакура', '#FBF2F3'],
+];
+const design = () => {
+  const saved = localStorage.getItem('design');
+  if (DESIGNS.some((d) => d[0] === saved)) return saved;
+  if (saved === 'night') return 'graphite';
+  if (saved === 'warm') return 'matcha';
+  return matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'paper'; // первый запуск: по теме телефона
+};
 function setDesign(name) {
   localStorage.setItem('design', name);
   document.documentElement.dataset.design = name;
   // Цвет строки состояния телефона подстраиваем под оформление.
-  document.querySelectorAll('meta[name=theme-color]').forEach((m) => {
-    m.content = name === 'night' ? '#090B12' : (m.media.includes('dark') ? '#1A1714' : '#FBF4E8');
-  });
+  const color = (DESIGNS.find((d) => d[0] === name) || DESIGNS[0])[2];
+  document.querySelectorAll('meta[name=theme-color]').forEach((m) => { m.content = color; });
 }
+// Двойное нажатие и щипок не увеличивают экран (на iPhone для этого нужны ещё и события gesture*)
+['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault()));
 setDesign(design());
 
 export async function start(store) {
   const view = document.getElementById('view');
-  const state = { showAll: false, tab: 'home', month: monthKey(new Date()), entries: [], settings: null };
+  const state = { openCats: new Set(), showAll: false, tab: 'home', month: monthKey(new Date()), entries: [], settings: null };
 
   // ---------- Вспомогательное ----------
   // 125050 -> "1 250,50 MDL"
@@ -70,6 +81,7 @@ export async function start(store) {
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+    fuel: '<line x1="3" x2="15" y1="22" y2="22"/><line x1="4" x2="14" y1="9" y2="9"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/>',
     sprout: '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>',
   };
   const icon = (key, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[key]}</svg>`;
@@ -95,7 +107,7 @@ export async function start(store) {
   const MONTHS_GEN = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
   const niceDate = (d) => { const [, m, day] = d.split('-').map(Number); return `${day} ${MONTHS_GEN[m - 1]}`; };
   // ----- Курсы валют и обязательные траты -----
-  const SYMBOL = { USD: '$', EUR: '€' };
+  const SYMBOL = { USD: 'USD', EUR: 'EUR' }; // подписи валют: просто код, без знаков $ и €
   // Курс, введённый вручную (запасной), и курс, который берётся автоматически (rates.json: официальный курс Банка Приднестровья)
   const ratesManual = () => ({ ...DEFAULT_SETTINGS.rates, ...(state.settings.rates || {}) });
   const ratesAutoOn = () => state.settings.rates?.auto !== false && state.ratesAuto?.USD > 0; // галочка «автоматически» включена и файл загрузился
@@ -219,10 +231,12 @@ export async function start(store) {
     const r = rates(); const fuel = fuelNow();
     // Предупреждаем только если данные застряли: автоматические — старше 3 дней (сайт не обновляется), ручные — старше недели
     const old = daysAgo(r.updated) >= (ratesAutoOn() ? 3 : 7) || (fuel.a95 > 0 && daysAgo(fuel.updated) >= (state.fuelAuto ? 3 : 7));
-    const cell = (label, kop, hint) => `<span class="rate"><small>${label}</small><b>${kop ? rateText(kop) : '—'}</b>${hint ? `<small>${hint}</small>` : ''}</span>`;
-    return `<button class="rates ${old ? 'old' : ''}" data-go="settings" aria-label="Курсы валют и бензин. Нажмите, чтобы изменить">
-      ${cell('1 $', r.USD)}${cell('1 €', r.EUR)}${cell('А-95, л', fuel.a95)}
-      <span class="rate-note">${old ? 'Данные устарели' : r.updated ? `от ${niceDate(r.updated)}` : ''}</span></button>`;
+    const tile = (label, kop, sub) => `<div class="rt"><span class="rt-k">${label}</span><b>${kop ? rateText(kop) : '—'}</b><small>${sub}</small></div>`;
+    const cur = esc(state.settings.currency || '');
+    const foot = old ? 'Данные устарели, проверьте настройки' : `${ratesAutoOn() || state.fuelAuto ? 'Обновляется само' : 'Введено вручную'}${r.updated ? ` · от ${esc(niceDate(r.updated))}` : ''}`;
+    return `<button class="rates-card ${old ? 'old' : ''}" data-go="settings" aria-label="Курсы валют и бензин. Нажмите, чтобы изменить">
+      <div class="rt-row">${tile('USD', r.USD, cur)}${tile('EUR', r.EUR, cur)}${tile(`${icon('fuel', 14)}А-95`, fuel.a95, `${cur} за литр`)}</div>
+      <div class="rt-foot"><i></i>${foot}</div></button>`;
   }
   // Красный блок на Главной: какие категории уже у лимита
   function limitCard() {
@@ -233,8 +247,9 @@ export async function start(store) {
 
   function budgetScreen() {
     const status = categoryStatus(state.entries, state.month, state.settings.limits, mandatory());
+    const t = monthTotals(state.entries, state.month, mandatory());
     const names = orderedCats();
-    const rows = names.map((name) => {
+    const row = (name) => {
       const m = mandatory()[name]; // обязательная трата (или undefined)
       const s = status.find((x) => x.category === name) || { spent: 0, limit: 0, ratio: 0, state: 'ok' };
       const hot = s.state === 'over' || s.state === 'warn'; // у лимита: подсвечиваем красным
@@ -244,18 +259,24 @@ export async function start(store) {
       else if (s.state === 'warn') note = `<div class="error note">Почти весь лимит: потрачено ${Math.round(s.ratio * 100)}%, осталось ${money(s.limit - s.spent)}</div>`;
       else if (s.limit) note = `<div class="muted note">Осталось ${money(s.limit - s.spent)}</div>`;
       if (m && !s.mandatory && m.amount > 0 && (m.from || m.to)) note = `<div class="muted note">Платежи ${m.from ? m.from.split('-').reverse().join('.') : '…'} — ${m.to ? m.to.split('-').reverse().join('.') : '…'}; в этом месяце не списывается</div>`;
-      return `<div class="card cat ${hot ? 'is-hot' : ''} ${m ? 'is-mand' : ''}">
-        <div class="cat-head">${iconFor(name)}<b class="grow">${esc(name)}${m ? ' <span class="tag">обязательно</span>' : ''}</b><span class="spent">${money(s.spent)}</span></div>
-        <div class="bar"><i class="${hot ? 'over' : s.state}" style="width:${Math.min(100, Math.round(s.ratio * 100))}%"></i></div>
-        ${note}
-        ${m ? `<label class="field">Сумма в месяц (вычитается автоматически)
-          <input data-mand-amount="${esc(name)}" inputmode="decimal" value="${toInput(m.amount)}" placeholder="например 3000"></label>`
+      const right = s.limit ? `${money(s.spent)}<small>из ${money(s.limit)}</small>` : `${money(s.spent)}<small>${m ? 'не списывается' : 'без лимита'}</small>`;
+      return `<details class="cat-row ${hot ? 'is-hot' : ''} ${m ? 'is-mand' : ''}" data-cat="${esc(name)}" ${state.openCats.has(name) ? 'open' : ''}>
+        <summary data-cat-sum="${esc(name)}">${iconFor(name)}<span class="cr-name">${esc(name)}</span><span class="cr-sum">${right}</span>
+          <div class="bar"><i class="${hot ? 'over' : s.state}" style="width:${Math.min(100, Math.round(s.ratio * 100))}%"></i></div></summary>
+        <div class="cat-body">${note}
+          ${m ? `<label class="field">Сумма в месяц (вычитается автоматически)
+            <input data-mand-amount="${esc(name)}" inputmode="decimal" value="${toInput(m.amount)}" placeholder="например 3000"></label>`
     : `<label class="field">Лимит на месяц
-          <input data-limit="${esc(name)}" inputmode="decimal" value="${toInput(s.limit)}" placeholder="без лимита"></label>`}
-        <label class="check-line"><input type="checkbox" data-mand-toggle="${esc(name)}" ${m ? 'checked' : ''}> Обязательная трата (каждый месяц)</label>
-      </div>`;
-    }).join('');
-    return `${header('Бюджет', 'Лимиты по категориям')}${rows}`;
+            <input data-limit="${esc(name)}" inputmode="decimal" value="${toInput(s.limit)}" placeholder="без лимита"></label>`}
+          <label class="check-line"><input type="checkbox" data-mand-toggle="${esc(name)}" ${m ? 'checked' : ''}> Обязательная трата (каждый месяц)</label>
+        </div></details>`;
+    };
+    const mand = names.filter((n) => mandatory()[n]); const rest = names.filter((n) => !mandatory()[n]);
+    const group = (title, list) => (list.length ? `<h3 class="group">${title}</h3><div class="card cat-list">${list.map(row).join('')}</div>` : '');
+    return `${header('Бюджет', 'Лимиты по категориям')}
+      <div class="budget-sum"><div class="bstat"><small>Расходы</small><b>${money(t.expense)}</b></div><div class="bstat"><small>Доходы</small><b>${money(t.income)}</b></div><div class="bstat"><small>Осталось</small><b class="${t.left < 0 ? 'negative' : ''}">${money(t.left)}</b></div></div>
+      ${group('Обязательные', mand)}${group('Остальные', rest)}
+      <p class="muted center hint">Нажмите на категорию, чтобы задать лимит или сумму</p>`;
   }
 
   function bigGoalCard() {
@@ -346,8 +367,7 @@ export async function start(store) {
         <button id="save-rates">Сохранить</button></div>
       <div class="card"><div class="muted">Оформление</div>
         <div class="design-pick">
-          <button class="design-opt ${design() === 'warm' ? 'on' : ''}" data-design="warm"><span class="sw sw-warm"></span>Тёплое</button>
-          <button class="design-opt ${design() === 'night' ? 'on' : ''}" data-design="night"><span class="sw sw-night"></span>Ночное</button>
+          ${DESIGNS.map(([id, name]) => `<button class="design-opt ${design() === id ? 'on' : ''}" data-design="${id}"><span class="sw sw-${id}"></span>${name}</button>`).join('')}
         </div>
         <div class="muted">Выбор действует только на этом телефоне.</div></div>
       <div class="card"><div class="muted">Резервная копия</div>
@@ -374,6 +394,8 @@ export async function start(store) {
   // ---------- Действия на экране (нажатия делаем «на лету» через view) ----------
   view.addEventListener('click', async (ev) => {
     if (ev.target.closest('[data-food]')) { await food.onClick(ev); return; } // вкладка «Продукты»
+    const sum = ev.target.closest('summary[data-cat-sum]'); // строка категории в «Бюджете»: помним, какие открыты
+    if (sum) { const d = sum.parentElement; setTimeout(() => { if (d.open) state.openCats.add(sum.dataset.catSum); else state.openCats.delete(sum.dataset.catSum); }, 0); return; }
     const row = ev.target.closest('[data-edit]');
     if (row) { openEdit(row.dataset.edit); return; }
     const el = ev.target.closest('button');
@@ -521,7 +543,7 @@ export async function start(store) {
     const list = [state.settings.currency]; const r = rates();
     if (r.USD > 0) list.push('USD'); if (r.EUR > 0) list.push('EUR');
     if (selected && !list.includes(selected)) list.push(selected);
-    curEl.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(SYMBOL[c] ? `${c} ${SYMBOL[c]}` : c)}</option>`).join('');
+    curEl.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
     curEl.value = selected || state.settings.currency;
     curEl.hidden = list.length < 2;
   }
@@ -539,6 +561,12 @@ export async function start(store) {
   const catField = document.getElementById('category').closest('label');
   const syncCat = () => { catField.hidden = document.querySelector('input[name=type]:checked').value !== 'expense'; };
   document.getElementById('type-seg').addEventListener('change', syncCat);
+  // Переключение «Трата / Доход / Накопление» не закрывает клавиатуру: кнопка не забирает фокус у поля суммы,
+  // а если забрала (на некоторых телефонах), после выбора фокус возвращается в сумму.
+  const typeSeg = document.getElementById('type-seg'); let hadFocus = false;
+  typeSeg.addEventListener('pointerdown', () => { hadFocus = document.activeElement === amountEl; });
+  typeSeg.addEventListener('mousedown', (ev) => { if (document.activeElement === amountEl) ev.preventDefault(); });
+  typeSeg.addEventListener('change', () => { if (hadFocus) amountEl.focus(); hadFocus = false; });
   function openAdd() {
     if (!state.settings.currency) { state.tab = 'settings'; render(); return; }
     editingId = null;
