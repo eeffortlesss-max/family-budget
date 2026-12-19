@@ -18,7 +18,7 @@ export function createFoodUI(ctx) {
     : st === 'extra' ? '' : '<img class="store-badge" src="icons/sheriff.png" alt="Шериф" title="Шериф">');
 
   // Всё, что вкладка помнит: какой раздел открыт и последние загруженные данные.
-  const ui = { seg: 'today', cat: 'products', showMonth: false, loaded: false, error: false, menuId: null, food: { products: {}, recipes: {}, menu: {} } };
+  const ui = { open: {}, seg: 'today', cat: 'products', showMonth: false, loaded: false, error: false, menuId: null, food: { products: {}, recipes: {}, menu: {} } };
   let sheet = null; // что открыто в окне: { type, id, draft, returnTo }
 
   // ---------- Помощники ----------
@@ -193,14 +193,15 @@ export function createFoodUI(ctx) {
     const { products, recipes } = ui.food;
     const seg = (v, text) => `<button class="${ui.cat === v ? 'on' : ''}" data-food="cat" data-v="${v}">${text}</button>`;
     const bar = `<div class="segbar small">${seg('products', 'Продукты')}${seg('recipes', 'Рецепты')}</div>`;
+    const set = starterSet(); // сколько продуктов и рецептов из готового набора ещё не добавлено
+    const missing = Object.keys(set.products).filter((id) => !products[id]).length + Object.keys(set.recipes).filter((id) => !recipes[id]).length;
+    const more = Object.keys(products).length && missing ? `<button class="secondary wide" data-food="starter-new">Добавить новое из готового набора (${missing})</button>` : '';
     if (ui.cat === 'products') {
       const all = Object.entries(products).map(([id, p]) => ({ id, ...p })).sort((a, b) => Number(!!a.hidden) - Number(!!b.hidden) || a.name.localeCompare(b.name, 'ru'));
       const row = (p) => {
         const price = p.kind === 'weight' ? `${money(p.price)} за кг` : p.kind === 'piece' ? `${money(p.price)} за шт` : `${money(p.price)} за ${p.packSize ? esc(fmtQty(p.packSize, p.unit)) : '?'}`;
         return `<div class="food-row ${p.hidden ? 'dim' : ''}" data-food="edit-product" data-id="${esc(p.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${storeBadge(p.store)}<span>${esc(p.name)}</span></div><div class="muted">${price}${p.hidden ? ' · скрыт' : ''}</div></div><span class="chev">›</span></div>`;
       };
-      const missing = Object.keys(starterSet().products).filter((id) => !products[id]).length;
-      const more = all.length && missing ? `<button class="secondary wide" data-food="starter-new">Добавить новые продукты из готового набора (${missing})</button>` : '';
       return `${bar}${all.length ? `<div class="card list">${all.map(row).join('')}</div>` : starterCard('Каталог пуст')}<button class="secondary wide" data-food="new-product">+ Продукт</button>${more}`;
     }
     const all = Object.entries(recipes).map(([id, r]) => ({ id, ...r })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
@@ -214,8 +215,12 @@ export function createFoodUI(ctx) {
       const warn = len > 1 && r.keepDays && len > r.keepDays ? ` · <span class="warn-text">варим на ${len} дн., хранится ${r.keepDays}</span>` : '';
       return `<div class="food-row ${r.hidden ? 'dim' : ''}" data-food="edit-recipe" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${esc(r.name)}</div><div class="muted">${(r.ingredients || []).length} продуктов${r.hidden ? ' · скрыт' : ''}${warn}</div></div><span class="chev">›</span></div>`;
     };
-    const group = (slot, title) => { const rs = all.filter((r) => r.slot === slot); return rs.length ? `<h3 class="aisle">${title}</h3><div class="card list">${rs.map(row).join('')}</div>` : ''; };
-    return `${bar}${all.length ? group('dinner', 'Ужины') + group('breakfast', 'Завтраки') : starterCard('Рецептов пока нет')}<button class="secondary wide" data-food="new-recipe">+ Рецепт</button>`;
+    // Каждая группа — раскрывающийся блок. Что раскрыто, запоминаем (ui.open), чтобы блок не закрывался при перерисовке.
+    const group = (slot, title) => {
+      const rs = all.filter((r) => r.slot === slot);
+      return rs.length ? `<details class="card fold" data-fold="${slot}" ${ui.open[slot] ? 'open' : ''}><summary data-food="fold">${title} <span class="muted">· ${rs.length}</span></summary><div class="list">${rs.map(row).join('')}</div></details>` : '';
+    };
+    return `${bar}${all.length ? group('dinner', 'Ужины') + group('breakfast', 'Завтраки') : starterCard('Рецептов пока нет')}<button class="secondary wide" data-food="new-recipe">+ Рецепт</button>${more}`;
   }
 
   // ---------- Окно (шторка) ----------
@@ -537,7 +542,7 @@ export function createFoodUI(ctx) {
 
   // Каталог: дописать недостающие продукты (и рецепты) из готового набора. Меню не трогаем, свои цены не меняем.
   async function addNewProducts() {
-    if (!confirm('Добавить в каталог новые продукты из готового набора? Ваши продукты и цены не изменятся, меню тоже.')) return;
+    if (!confirm('Добавить в каталог новые продукты и рецепты из готового набора? Ваши продукты, цены и меню не изменятся.')) return;
     try { await loadStarterSet(store, today(), { menu: false }); } catch (e) { alert('Нет связи, не получилось добавить. Попробуйте ещё раз.'); }
   }
 
@@ -564,6 +569,7 @@ export function createFoodUI(ctx) {
     else if (a === 'retry') { await load(); ctx.refresh(); }
     else if (a === 'starter') await startStarter();
     else if (a === 'starter-new') await addNewProducts();
+    else if (a === 'fold') { const d = el.closest('details'); setTimeout(() => { ui.open[d.dataset.fold] = d.open; }, 0); return true; }
     else if (a === 'eat') await toggleEaten(el.dataset.slot);
     else if (a === 'swap') openSwap(el.dataset.slot);
     else if (a === 'check') await toggleCheck(key);

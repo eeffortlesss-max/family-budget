@@ -417,6 +417,22 @@ export async function start(store) {
     syncCat();
     dlg.showModal();
   }
+  // Клавиатура на телефоне закрывает нижнюю часть экрана. Следим за видимой областью (visualViewport):
+  // поднимаем окно над клавиатурой, ограничиваем высоту и прячем заголовок, чтобы были видны сумма, категория и «Сохранить».
+  const vv = window.visualViewport;
+  function fitDialog() {
+    if (!dlg.open) return;
+    if (!vv) return;
+    const covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); // сколько снизу закрыто клавиатурой
+    const kb = covered > 80;
+    dlg.classList.toggle('kb', kb);
+    dlg.style.marginBottom = kb ? `${covered + 8}px` : '';
+    dlg.style.maxHeight = kb ? `${Math.round(vv.height - 16)}px` : '';
+  }
+  if (vv) { vv.addEventListener('resize', fitDialog); vv.addEventListener('scroll', fitDialog); }
+  dlg.addEventListener('close', () => { dlg.classList.remove('kb'); dlg.style.marginBottom = ''; dlg.style.maxHeight = ''; });
+  // Поле, в которое нажали, прокручиваем в видимую часть
+  dlg.addEventListener('focusin', (ev) => { setTimeout(() => { fitDialog(); ev.target.scrollIntoView?.({ block: 'nearest' }); }, 300); });
   document.getElementById('add-btn').addEventListener('click', openAdd);
   document.getElementById('cancel-btn').addEventListener('click', () => dlg.close());
   delBtn.addEventListener('click', async () => {

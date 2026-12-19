@@ -163,7 +163,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .seg { display: flex; gap: 8px; }
 .seg label { flex: 1; min-width: 0; position: relative; } .seg input { position: absolute; opacity: 0; }
 .seg span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; text-align: center; padding: 8px 2px; border-radius: 14px; background: var(--soft); font-size: 13px; font-weight: 600; border: 2px solid transparent; }
-.seg em { display: flex; line-height: 1; }
+.seg em { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 12px; line-height: 1;
+  background: hsl(var(--th) 80% 50% / .18); color: hsl(var(--th) 70% 36%); }
+/* Цвет значка по типу: трата — красный, доход — зелёный, накопление — золотой */
+.seg label:nth-child(1) { --th: 2; } .seg label:nth-child(2) { --th: 140; } .seg label:nth-child(3) { --th: 44; }
+@media (prefers-color-scheme: dark) { .seg em { color: hsl(var(--th) 85% 68%); background: hsl(var(--th) 80% 55% / .22); } }
+html[data-design="night"] .seg em { color: hsl(var(--th) 85% 68%); background: hsl(var(--th) 80% 55% / .22); }
+html[data-design="warm"] .seg em { color: hsl(var(--th) 70% 36%); background: hsl(var(--th) 80% 50% / .18); }
+@media (prefers-color-scheme: dark) { html[data-design="warm"] .seg em { color: hsl(var(--th) 85% 68%); background: hsl(var(--th) 80% 55% / .22); } }
 .seg input:checked + span { background: var(--accent); color: var(--on-accent); }
 .seg input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
 #amount { font-size: 28px; font-weight: 700; }
@@ -257,3 +264,11 @@ button.pick b { font-weight: 600; } button.pick span { font-size: 14px; }
 .store-badge { flex: none; height: 22px; width: auto; border-radius: 4px; background: #fff; }
 .ico.store-badge { width: 22px; height: 22px; border-radius: 7px; --h: 28; }
 .ico.store-badge svg { width: 14px; height: 14px; }
+
+/* Окно «Новая запись» при открытой клавиатуре: заголовок и лишнее убираем, кнопки всегда видны внизу */
+#add-form .sticky-actions { margin-top: 8px; }
+#add-dialog.kb h2, #add-dialog.kb .grab { display: none; }
+#add-dialog.kb .seg span { min-height: 48px; flex-direction: row; gap: 6px; }
+#add-dialog.kb .seg em { width: 30px; height: 30px; }
+#add-dialog.kb .field { margin-top: 8px; }
+.seg input:checked + span em { background: rgba(255,255,255,.92); color: hsl(var(--th) 70% 34%); }

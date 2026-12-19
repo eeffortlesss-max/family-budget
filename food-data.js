@@ -123,6 +123,19 @@ const RECIPES = {
   'b-rice-kasha': { name: 'Рисовая каша', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-rice', 100), I('p-milk', 300), I('p-butter', 10)] },
   'b-mamalyga': { name: 'Мамалыга с сыром и сметаной', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-corn', 150), I('p-cheese', 100), I('p-smetana-bag', 50)] },
   'b-blini-smetana': { name: 'Блины со сметаной', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-flour', 100), I('p-egg', 2), I('p-milk', 250), I('p-smetana-bag', 50)] },
+  // --- ещё рецепты (запасные: в готовое меню не входят, ставятся в меню через «Заменить»). Нормы примерные. ---
+  'd-buckwheat-chicken': { name: 'Гречка с курицей, морковью и луком', type: 'cook', keepDays: 3, note: ASSUMED, ingredients: [I('p-buckwheat', 500), I('p-chicken', 600), I('m-carrot', 200), I('m-onion-red', 200)] },
+  'd-veg-stew': { name: 'Овощное рагу с курицей', type: 'cook', keepDays: 3, note: ASSUMED, ingredients: [I('p-potato', 2000), I('m-eggplant', 600), I('m-pepper-red', 400), I('m-onion-red', 300), I('m-carrot', 300), I('p-chicken', 600)] },
+  'd-barilla-sausage': { name: 'Макароны Barilla с сосисками и сыром', type: 'cook', keepDays: 2, note: ASSUMED, ingredients: [I('p-barilla', 500), I('p-sausage', 400), I('p-cheese', 150)] },
+  'd-wheat-chicken': { name: 'Пшеничная каша с курицей и овощами', type: 'cook', keepDays: 3, note: ASSUMED, ingredients: [I('p-wheat', 400), I('p-chicken', 600), I('m-carrot', 150), I('m-onion-red', 150)] },
+  'd-pearl-sausage': { name: 'Ячневая каша с сосисками и луком', type: 'cook', keepDays: 3, note: ASSUMED, ingredients: [I('p-pearl', 400), I('p-sausage', 400), I('m-onion-red', 150), I('p-butter', 30)] },
+  'd-baked-potato': { name: 'Запечённая картошка с колбасой и сыром', type: 'cook', keepDays: 2, note: ASSUMED, ingredients: [I('p-potato', 2000), I('p-nevskaya', 234), I('p-cheese', 200), I('p-smetana-bag', 200)] },
+  'b-buckwheat-milk': { name: 'Гречка с молоком и маслом', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-buckwheat', 100), I('p-milk', 300), I('p-butter', 10)] },
+  'b-pasta-cheese': { name: 'Макароны с сыром и яйцом', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-barilla', 150), I('p-cheese', 60), I('p-egg', 2)] },
+  'b-wheat-kasha': { name: 'Пшеничная каша на молоке', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-wheat', 120), I('p-milk', 300), I('p-butter', 10)] },
+  'b-kefir-pancakes': { name: 'Оладьи на кефире', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-flour', 120), I('p-kefir0', 250), I('p-egg', 1), I('p-soda', 3)] },
+  'b-omelet-cheese': { name: 'Омлет с сыром и колбасой', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-egg', 4), I('p-milk', 100), I('p-cheese', 50), I('p-venger', 50)] },
+  'b-pearl-kasha': { name: 'Ячневая каша на молоке', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-pearl', 120), I('p-milk', 300), I('p-butter', 10)] },
 };
 
 // Приём пищи у каждого рецепта: по номеру (b- завтрак, d- ужин)

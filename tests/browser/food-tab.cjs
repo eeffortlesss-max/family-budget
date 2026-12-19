@@ -147,6 +147,11 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.setViewportSize({ width: 375, height: 560 }); // низкий экран: окно рецепта не помещается целиком
   await p.click('[data-food=seg][data-v=catalog]');
   await p.click('[data-food=cat][data-v=recipes]');
+  ok((await p.$$('details.fold[open]')).length === 0, 'блоки «Ужины» и «Завтраки» свёрнуты');
+  ok((await p.$$('details.fold')).length === 2, 'два раскрывающихся блока');
+  ok((await p.$$('[data-food=edit-recipe]')).length === 32, 'в каталоге 32 рецепта');
+  await p.click('details.fold[data-fold=dinner] > summary');
+  await p.waitForTimeout(100);
   await p.click('[data-food=edit-recipe][data-id=d-pasta]');
   await p.waitForSelector('.ing');
   await p.waitForTimeout(400);
