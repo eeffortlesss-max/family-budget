@@ -1,7 +1,7 @@
 // Тесты списка покупок и дней меню.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayNumber, dinnerRun, buildShoppingList, shoppingTotals } from '../logic.js';
+import { dayNumber, dinnerRun, buildShoppingList, shoppingTotals, recipeCostKop, recipeDayKop, buildCheapMenu } from '../logic.js';
 import { starterSet } from '../food-data.js';
 
 const set = () => starterSet();
@@ -146,4 +146,58 @@ test('«Изменилось после покупки» и когда меню 
   assert.equal(line(changed2, 'p-rice').priceChanged, true); // покажем пометку, купленное не меняем
   assert.equal(line(changed2, 'p-rice').qty, 1);
   assert.equal(line(changed2, 'p-rice').planKop, 2350);
+});
+
+// ---------- цена рецепта ----------
+test('recipeCostKop: считает по доле упаковки, штукам и весу, с отходами', () => {
+  const products = {
+    a: { kind: 'pack', price: 1000, packSize: 500, waste: 0 },   // 10 коп за грамм ... 1000/500 = 2 коп/г
+    b: { kind: 'piece', price: 300, packSize: 1, waste: 0 },
+    c: { kind: 'weight', price: 6800, packSize: 0, waste: 0 },   // 68,00 за кг
+    d: { kind: 'pack', price: 2000, packSize: 20000, waste: 15 }, // картошка с отходами
+    e: { kind: 'pack', price: 900, packSize: 0, waste: 0 },       // нет размера упаковки — пропускаем
+  };
+  const r = { type: 'day', keepDays: 1, ingredients: [{ productId: 'a', amount: 250 }, { productId: 'b', amount: 2 }, { productId: 'c', amount: 500 }, { productId: 'e', amount: 100 }, { productId: 'нет', amount: 1 }] };
+  assert.equal(recipeCostKop(r, products), 500 + 600 + 3400);
+  assert.equal(recipeCostKop({ ingredients: [{ productId: 'd', amount: 1700 }] }, products), 200); // 1700 г нетто → 2000 г с отходами → 2000/20000*2000
+});
+test('recipeDayKop: ужин на несколько дней делится на дни хранения, завтрак — нет', () => {
+  const products = { c: { kind: 'weight', price: 10000, packSize: 0, waste: 0 } };
+  const ing = [{ productId: 'c', amount: 600 }];
+  assert.equal(recipeDayKop({ type: 'cook', keepDays: 3, ingredients: ing }, products), 2000);
+  assert.equal(recipeDayKop({ type: 'day', keepDays: 1, ingredients: ing }, products), 6000);
+});
+test('стартовые рецепты: у каждого есть цена и все продукты из каталога использованы (кроме кефира без упаковки)', () => {
+  const s = starterSet(); const used = new Set();
+  for (const r of Object.values(s.recipes)) { assert.ok(recipeCostKop(r, s.products) > 0); r.ingredients.forEach((i) => used.add(i.productId)); }
+  const unused = Object.keys(s.products).filter((id) => !used.has(id));
+  assert.deepEqual(unused, ['p-kefir25']);
+});
+
+// ---------- самое дешёвое меню ----------
+test('buildCheapMenu: 30 дней, завтрак и ужин каждый день, без праздничных блюд и дешевле стартового меню', () => {
+  const s = starterSet();
+  const m = buildCheapMenu(s.recipes, s.products);
+  assert.equal(Object.keys(m.days).length, 30);
+  for (const [n, d] of Object.entries(m.days)) {
+    assert.ok(s.recipes[d.breakfast], `день ${n}: нет завтрака`);
+    assert.ok(s.recipes[d.dinner], `день ${n}: нет ужина`);
+    assert.ok(!s.recipes[d.breakfast].treat, 'праздничное блюдо не берём');
+  }
+  const base = Object.values(s.days).reduce((sum, d) => sum + recipeDayKop(s.recipes[d.breakfast], s.products) + recipeDayKop(s.recipes[d.dinner], s.products), 0) / 30;
+  assert.ok(m.avgDayKop < base, `дешёвое меню (${m.avgDayKop}) должно быть дешевле стартового (${Math.round(base)})`);
+});
+test('buildCheapMenu: завтрак не повторяется подряд, ужин варится на несколько дней, одна основа подряд не идёт', () => {
+  const s = starterSet();
+  const m = buildCheapMenu(s.recipes, s.products);
+  for (let n = 2; n <= 30; n++) assert.notEqual(m.days[n].breakfast, m.days[n - 1].breakfast);
+  const runs = []; let cur = null;
+  for (let n = 1; n <= 30; n++) { const id = m.days[n].dinner; if (cur && cur.id === id) cur.len++; else { cur = { id, len: 1 }; runs.push(cur); } }
+  assert.ok(runs.slice(0, -1).every((r) => r.len >= 2 && r.len <= 4), 'ужин варится на 2–4 дня');
+  assert.equal(new Set(runs.map((r) => r.id)).size, runs.length, 'ужины в одном месяце не повторяются');
+});
+test('buildCheapMenu: пустые рецепты не ломают сборку, результат всегда один и тот же', () => {
+  assert.deepEqual(buildCheapMenu({}, {}).days['1'], {});
+  const s = starterSet();
+  assert.deepEqual(buildCheapMenu(s.recipes, s.products), buildCheapMenu(s.recipes, s.products));
 });

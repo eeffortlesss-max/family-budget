@@ -555,6 +555,7 @@ export async function start(store) {
     }, 50);
   }
   view.addEventListener('focusout', refreshIfIdle);
+  view.addEventListener('input', (ev) => { food.onInput(ev); }); // поиск в «Продуктах»
   // Выгрузка в файл. На телефоне открываем окно «Поделиться» (сохранить в «Файлы», отправить себе),
   // а если оно недоступно — обычное скачивание.
   async function exportCsv(btn) {

@@ -203,6 +203,78 @@ export function lineKop(item) {
   return item.price * item.qty;
 }
 
+// Примерная цена рецепта в копейках: считаем по доле упаковки (без округления до целых упаковок), с отходами.
+// products — каталог { id: { kind, price, packSize, waste } }. Продукт без цены или без размера упаковки пропускаем.
+export function recipeCostKop(recipe, products) {
+  let sum = 0;
+  for (const ing of recipe?.ingredients || []) {
+    const p = products?.[ing.productId]; if (!p) continue;
+    const gross = grossNeed(ing.amount, p.waste || 0);
+    if (p.kind === 'weight') sum += (p.price * gross) / 1000;
+    else if (p.kind === 'piece') sum += p.price * gross;
+    else if (p.packSize > 0) sum += (p.price * gross) / p.packSize;
+  }
+  return Math.round(sum);
+}
+// Цена на один день: завтрак считается на день, а готовка на несколько дней делится на число дней хранения.
+export function recipeDayKop(recipe, products) {
+  const total = recipeCostKop(recipe, products);
+  return recipe?.type === 'cook' ? Math.round(total / Math.max(1, recipe.keepDays || 1)) : total;
+}
+
+// Главный продукт блюда: тот, которого по весу больше всего (чтобы не ставить рядом два блюда на одной основе).
+function mainProduct(recipe) {
+  let best = null;
+  for (const i of recipe.ingredients || []) if (!best || i.amount > best.amount) best = i;
+  return best ? best.productId : '';
+}
+
+// Собирает меню на N дней из самых дешёвых блюд, без одинаковой основы подряд.
+// recipes и products — как в хранилище. Блюда с флагом treat (праздничные) и hidden не берём.
+// Возвращает { days: { '1': { breakfast, dinner } }, avgDayKop } (цены — приблизительные, в копейках за день).
+// Ничего случайного: один и тот же набор рецептов всегда даёт одно и то же меню (так проще проверять).
+export function buildCheapMenu(recipes, products, { days = 30, dinnerPool = 12, breakfastPool = 14, maxRun = 4 } = {}) {
+  const priced = (slot) => Object.entries(recipes || {})
+    .filter(([, r]) => (r.slot || (r.type === 'day' ? 'breakfast' : 'dinner')) === slot && !r.hidden && !r.treat && (r.ingredients || []).length)
+    .map(([id, r]) => ({ id, r, kop: recipeDayKop(r, products), main: mainProduct(r) }))
+    .filter((x) => x.kop > 0)
+    .sort((a, b) => a.kop - b.kop || a.id.localeCompare(b.id));
+  // Ставит блюда по очереди, пропуская те, у которых та же основа, что у предыдущего
+  const order = (pool) => {
+    const left = [...pool]; const out = [];
+    while (left.length) {
+      const prev = out[out.length - 1];
+      let k = left.findIndex((x) => !prev || x.main !== prev.main);
+      if (k < 0) k = 0;
+      out.push(left.splice(k, 1)[0]);
+    }
+    return out;
+  };
+  const dinners = order(priced('dinner').slice(0, dinnerPool));
+  // Завтраки: самые дешёвые, но обязательно несколько с яйцом (чтобы не жить на одних кашах)
+  const allB = priced('breakfast'); const withEgg = (x) => (x.r.ingredients || []).some((i) => i.productId === 'p-egg' && i.amount >= 2);
+  const cheapB = allB.slice(0, breakfastPool - 5);
+  const eggB = allB.filter((x) => !cheapB.includes(x) && withEgg(x)).slice(0, 5);
+  const breakfasts = order([...cheapB, ...eggB].sort((a, b) => a.kop - b.kop || a.id.localeCompare(b.id)));
+  const plan = {}; for (let n = 1; n <= days; n++) plan[String(n)] = {};
+  // Ужины: каждое блюдо варим на несколько дней подряд (не дольше, чем оно хранится, и не больше maxRun)
+  let day = 1; let i = 0;
+  while (day <= days && dinners.length) {
+    const d = dinners[i % dinners.length]; i++;
+    const run = Math.max(2, Math.min(maxRun, d.r.keepDays || 3));
+    for (let n = day; n < day + run && n <= days; n++) plan[String(n)].dinner = d.id;
+    day += run;
+  }
+  // Завтраки: каждый день новое, один и тот же — не чаще раза в круг
+  for (let n = 1; n <= days && breakfasts.length; n++) plan[String(n)].breakfast = breakfasts[(n - 1) % breakfasts.length].id;
+  let total = 0;
+  for (let n = 1; n <= days; n++) {
+    total += (recipes[plan[String(n)].breakfast] ? recipeDayKop(recipes[plan[String(n)].breakfast], products) : 0)
+      + (recipes[plan[String(n)].dinner] ? recipeDayKop(recipes[plan[String(n)].dinner], products) : 0);
+  }
+  return { days: plan, avgDayKop: Math.round(total / days) };
+}
+
 // Плановая сумма списка: у каждой позиции есть planKop.
 export function planTotal(lines) {
   return lines.reduce((sum, l) => sum + l.planKop, 0);

@@ -135,7 +135,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.click('[data-food=swap][data-slot=dinner]');
   await p.waitForSelector('.picklist');
   const pick = await text('.picklist');
-  ok(/Продуктов хватит|Не хватит/.test(pick), 'в списке замены есть «хватит ли продуктов»');
+  ok(/Продуктов хватит|Докупить/.test(pick), 'в списке замены есть «хватит ли продуктов»');
   ok(/всех 4 дней/.test(await text('#food-sheet')), 'сказано, что замена на все 4 дня ужина');
   await p.click('[data-sheet=pick][data-id=d-plov]');
   await p.waitForFunction(() => /Плов с курицей/.test(document.querySelector('main').textContent));
@@ -149,7 +149,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.click('[data-food=cat][data-v=recipes]');
   ok((await p.$$('details.fold[open]')).length === 0, 'блоки «Ужины» и «Завтраки» свёрнуты');
   ok((await p.$$('details.fold')).length === 2, 'два раскрывающихся блока');
-  ok((await p.$$('[data-food=edit-recipe]')).length === 32, 'в каталоге 32 рецепта');
+  ok((await p.$$('[data-food=edit-recipe]')).length === 71, 'в каталоге 71 рецепт');
   await p.click('details.fold[data-fold=dinner] > summary');
   await p.waitForTimeout(100);
   await p.click('[data-food=edit-recipe][data-id=d-pasta]');
