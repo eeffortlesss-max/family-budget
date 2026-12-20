@@ -1,7 +1,7 @@
 // food-ui.js — вкладка «Продукты»: экраны, окна редактирования и нажатия.
 // Расчёты берём из logic.js, данные — из хранилища (store.getMeta / patchMeta).
 // app.js создаёт эту вкладку одной строкой (createFoodUI) и передаёт нужные помощники.
-import { parseAmount, dayNumber, dinnerRun, buildShoppingList, shoppingTotals, grossNeed, recipeDayKop, buildCheapMenu } from './logic.js';
+import { parseAmount, dayNumber, dinnerRun, buildShoppingList, leftoverStock, shoppingTotals, grossNeed, recipeDayKop, buildCheapMenu } from './logic.js';
 import { loadStarterSet, menuDocId, starterSet } from './food-data.js';
 
 const SLOT_NAMES = { breakfast: 'Завтрак', dinner: 'Ужин' };
@@ -65,7 +65,7 @@ export function createFoodUI(ctx) {
   function derived() {
     const { products, recipes, menu } = ui.food;
     const days = menu.days || {};
-    const lines = buildShoppingList(days, recipes, products, menu.shopping || {});
+    const lines = buildShoppingList(days, recipes, products, menu.shopping || {}, menu.stock || {});
     return { lines, totals: shoppingTotals(lines), days, n: menu.startDate ? dayNumber(menu.startDate, today()) : 0 };
   }
 
@@ -194,6 +194,7 @@ export function createFoodUI(ctx) {
     const qtyText = l.outside ? 'вне каталога' : l.kind === 'pack' ? (l.packSize ? `${l.qty} × ${fmtQty(l.packSize, l.unit)}` : `${l.qty} уп.`) : l.kind === 'weight' ? fmtQty(l.qty, 'g') : `${l.qty} шт`;
     const flags = [];
     if (l.noPack) flags.push('<span class="error">укажи размер упаковки</span>');
+    if (l.have > 0) flags.push(`<span class="ok-text">дома есть ${esc(fmtQty(l.have, l.kind === 'weight' ? 'g' : l.unit))}</span>`);
     if (!l.outside && l.state === 'short') flags.push(`<span class="error">не хватает ${esc(fmtQty(-l.left, l.unit))}</span>`);
     else if (!l.outside && l.state === 'tight') flags.push('<span class="warn-text">хватит впритык</span>');
     if (l.priceChanged) flags.push('<span class="warn-text">Изменилось после покупки</span>');
@@ -567,7 +568,12 @@ export function createFoodUI(ctx) {
   async function startStarter() {
     if (!confirm('Загрузить готовый набор: каталог, рецепты и меню на 30 дней? День 1 — сегодня. Всё, что у вас уже есть, останется как есть.')) return;
     try {
+      // Новый месяц: то, что осталось от прошлых покупок, считаем «уже есть дома» и не покупаем снова
+      const newId = menuDocId(today());
+      const leftover = ui.loaded && ui.menuId && ui.menuId !== newId && ui.food.menu.startDate ? leftoverStock(derived().lines) : {};
+      const isNew = !(await store.getMeta(newId)).startDate;
       const added = await loadStarterSet(store, today());
+      if (isNew && Object.keys(leftover).length) await store.patchMeta(newId, { stock: leftover, shopping: Object.fromEntries(Object.keys(leftover).map((k) => [k, { qty: null }])) }); // готовое количество в стартовом списке сбрасываем: считается заново с учётом остатка
       if (!added.products && !added.recipes && !added.days) alert('Всё уже загружено, ничего не добавлено.');
     } catch (e) { alert('Нет связи, не получилось загрузить. Попробуйте ещё раз.'); }
   }

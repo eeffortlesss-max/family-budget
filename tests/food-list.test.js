@@ -201,3 +201,17 @@ test('buildCheapMenu: пустые рецепты не ломают сборку
   const s = starterSet();
   assert.deepEqual(buildCheapMenu(s.recipes, s.products), buildCheapMenu(s.recipes, s.products));
 });
+
+test('остатки прошлого месяца вычитаются из покупок и показываются как «есть дома»', async () => {
+  const { buildShoppingList, leftoverStock } = await import('../logic.js');
+  const products = { 'p-rice': { name: 'Рис', kind: 'pack', unit: 'g', packSize: 800, price: 500, store: 'sheriff', aisle: 'крупы' } };
+  const recipes = { r: { id: 'r', type: 'day', ingredients: [{ productId: 'p-rice', amount: 1000 }] } };
+  const days = { 1: { dinner: 'r' } };
+  const before = buildShoppingList(days, recipes, products, { 'p-rice': { checked: true, boughtQty: 2, boughtKop: 1000, factKop: 1000 } });
+  assert.equal(before[0].left, 600);
+  assert.deepEqual(leftoverStock(before), { 'p-rice': 600 }); // 2 × 800 − 1000 = 600
+  const next = buildShoppingList(days, recipes, products, {}, { 'p-rice': 600 });
+  assert.equal(next[0].have, 600);
+  assert.equal(next[0].qty, 1); // нужно 1000, дома 600 → докупить 400 → 1 пачка
+  assert.equal(next[0].left, 600 + 800 - 1000);
+});

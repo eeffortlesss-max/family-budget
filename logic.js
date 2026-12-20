@@ -344,27 +344,30 @@ export function dinnerRun(days, n) {
 //   shopping['p-peas']  = { checked, boughtQty, boughtKop, factKop } — куплено (цена и количество «замораживаются»)
 //   shopping['x-abc']   = { name, planKop, checked, factKop, removed } — позиция вне каталога (вводится вручную)
 // Возвращает список строк. Купленное хранит цену чека и не пересчитывается при смене цен.
-export function buildShoppingList(days, recipes, products, shopping = {}) {
+//   stock = { 'p-rice': 300 } — что осталось с прошлого месяца (г / мл / шт): это вычитается из того, что надо купить.
+export function buildShoppingList(days, recipes, products, shopping = {}, stock = {}) {
   const used = menuUsage(days, recipes);
   const ids = new Set(Object.keys(used));
   // продукты из каталога, добавленные в список вручную или уже купленные
   for (const [key, m] of Object.entries(shopping)) if (products[key] && (m.qty > 0 || m.checked)) ids.add(key);
+  for (const [key, v] of Object.entries(stock)) if (products[key] && v > 0 && used[key]) ids.add(key);
   const lines = [];
   for (const id of ids) {
     const p = products[id];
     if (!p) continue; // продукта нет в каталоге
     const m = shopping[id] || {};
     const need = grossNeed(used[id] || 0, p.waste || 0); // сколько нужно с учётом отходов
-    const auto = p.kind === 'pack' ? packsNeeded(need, p.packSize) : need; // что посоветует программа
+    const have = stock[id] > 0 ? stock[id] : 0; // уже есть дома с прошлого месяца
+    const auto = p.kind === 'pack' ? packsNeeded(need, p.packSize, have) : Math.max(0, need - have); // что посоветует программа
     const checked = !!m.checked;
     const qty = checked && m.boughtQty != null ? m.boughtQty : (m.qty ?? auto);
     const nowKop = lineKop({ kind: p.kind, price: p.price, qty });
     const planKop = checked && m.boughtKop != null ? m.boughtKop : nowKop;
     const bought = p.kind === 'pack' ? qty * p.packSize : qty; // сколько всего принесём (г / мл / шт)
-    const left = bought - need;
+    const left = have + bought - need;
     lines.push({
       key: id, name: p.name, store: p.store || 'sheriff', aisle: p.aisle || 'другое', kind: p.kind, unit: p.unit, packSize: p.packSize || 0,
-      qty, auto, need, bought, left, state: stockState(left, bought), planKop,
+      qty, auto, need, bought, have, left, state: stockState(left, have + bought), planKop,
       factKop: checked ? (m.factKop ?? planKop) : null, checked, outside: false,
       // «Изменилось после покупки»: цену в каталоге поменяли, либо меню/рецепт теперь требует другого количества
       // (если количество правили вручную, не считаем: это выбор человека)
@@ -476,4 +479,12 @@ export function insightLines(a, fmt, name) {
   if (a.top.length) L.push(`Больше всего уходит на: ${a.top.map((c) => `${c.category} (${Math.round(c.share * 100)}%)`).join(', ')}.`);
   if (a.saving > 0) L.push(`Отложено ${fmt(a.saving)} — это ${a.savingRate < 0.01 ? 'меньше 1' : Math.round(a.savingRate * 100)}% дохода.`);
   return L;
+}
+
+// Что останется дома после месяца: по купленным (отмеченным) позициям каталога. Нужно, чтобы в новом месяце не покупать это снова.
+// Возвращает { 'p-rice': 300, ... } (г / мл / шт).
+export function leftoverStock(lines) {
+  const out = {};
+  for (const l of lines) if (!l.outside && l.checked && l.left > 0) out[l.key] = l.left;
+  return out;
 }
