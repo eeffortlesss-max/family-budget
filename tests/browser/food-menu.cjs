@@ -38,7 +38,7 @@ const ok = (c, m) => { if (!c) { failed++; console.log('  ✗ ПРОВАЛ:', m)
   ok((await p.$$('[data-food=edit-recipe]')).length === total && true, 'кнопка «Сбросить поиск» возвращает весь список');
   await p.click('[data-food=sort][data-v=cheap]');
   await p.evaluate(() => document.querySelectorAll('details.fold').forEach((d) => { d.open = true; }));
-  const prices = await p.$$eval('details[data-fold=dinner] .food-row .muted', (els) => els.map((e) => parseFloat(e.textContent.replace(/[^\d,]/g, '').replace(',', '.'))));
+  const prices = await p.$$eval('details[data-fold=dinner] .food-row .muted', (els) => els.filter((e) => e.textContent.includes('≈')).map((e) => parseFloat(e.textContent.replace(/[^\d,]/g, '').replace(',', '.'))));
   ok(prices.length > 5 && prices.every((v, i) => i === 0 || v >= prices[i - 1]), 'сортировка «Дешёвые первыми»: цены по возрастанию');
 
   console.log('Самое дешёвое меню');

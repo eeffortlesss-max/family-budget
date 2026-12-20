@@ -205,11 +205,12 @@ export function lineKop(item) {
 
 // Примерная цена рецепта в копейках: считаем по доле упаковки (без округления до целых упаковок), с отходами.
 // products — каталог { id: { kind, price, packSize, waste } }. Продукт без цены или без размера упаковки пропускаем.
-export function recipeCostKop(recipe, products) {
+// stock — что уже есть дома ({ id: количество }): эта часть блюда ничего не стоит.
+export function recipeCostKop(recipe, products, stock = {}) {
   let sum = 0;
   for (const ing of recipe?.ingredients || []) {
     const p = products?.[ing.productId]; if (!p) continue;
-    const gross = grossNeed(ing.amount, p.waste || 0);
+    const gross = Math.max(0, grossNeed(ing.amount, p.waste || 0) - (stock[ing.productId] || 0));
     if (p.kind === 'weight') sum += (p.price * gross) / 1000;
     else if (p.kind === 'piece') sum += p.price * gross;
     else if (p.packSize > 0) sum += (p.price * gross) / p.packSize;
@@ -217,9 +218,19 @@ export function recipeCostKop(recipe, products) {
   return Math.round(sum);
 }
 // Цена на один день: завтрак считается на день, а готовка на несколько дней делится на число дней хранения.
-export function recipeDayKop(recipe, products) {
-  const total = recipeCostKop(recipe, products);
+export function recipeDayKop(recipe, products, stock = {}) {
+  const total = recipeCostKop(recipe, products, stock);
   return recipe?.type === 'cook' ? Math.round(total / Math.max(1, recipe.keepDays || 1)) : total;
+}
+
+// Продукты блюда, на которые ещё не введена цена (цена 0 или нет размера упаковки): ['Лук репчатый', ...].
+export function recipeMissing(recipe, products) {
+  const out = [];
+  for (const ing of recipe?.ingredients || []) {
+    const p = products?.[ing.productId];
+    if (p && (!(p.price > 0) || (p.kind === 'pack' && !(p.packSize > 0))) && !out.includes(p.name)) out.push(p.name);
+  }
+  return out;
 }
 
 // Главный продукт блюда: тот, которого по весу больше всего (чтобы не ставить рядом два блюда на одной основе).
@@ -233,11 +244,11 @@ function mainProduct(recipe) {
 // recipes и products — как в хранилище. Блюда с флагом treat (праздничные) и hidden не берём.
 // Возвращает { days: { '1': { breakfast, dinner } }, avgDayKop } (цены — приблизительные, в копейках за день).
 // Ничего случайного: один и тот же набор рецептов всегда даёт одно и то же меню (так проще проверять).
-export function buildCheapMenu(recipes, products, { days = 30, dinnerPool = 12, breakfastPool = 14, maxRun = 4 } = {}) {
+export function buildCheapMenu(recipes, products, { days = 30, dinnerPool = 12, breakfastPool = 14, maxRun = 4, stock = {} } = {}) {
   const priced = (slot) => Object.entries(recipes || {})
-    .filter(([, r]) => (r.slot || (r.type === 'day' ? 'breakfast' : 'dinner')) === slot && !r.hidden && !r.treat && (r.ingredients || []).length)
-    .map(([id, r]) => ({ id, r, kop: recipeDayKop(r, products), main: mainProduct(r) }))
-    .filter((x) => x.kop > 0)
+    .filter(([, r]) => (r.slot || (r.type === 'day' ? 'breakfast' : 'dinner')) === slot && !r.hidden && !r.treat && (r.ingredients || []).length && !recipeMissing(r, products).length) // блюда без цены на продукты не берём
+    .map(([id, r]) => ({ id, r, kop: recipeDayKop(r, products, stock), main: mainProduct(r) }))
+    .filter((x) => x.kop >= 0)
     .sort((a, b) => a.kop - b.kop || a.id.localeCompare(b.id));
   // Ставит блюда по очереди, пропуская те, у которых та же основа, что у предыдущего
   const order = (pool) => {
@@ -304,7 +315,7 @@ export function perDayKop(totalKop, days) {
 export function menuUsage(days, recipes) {
   const used = {};
   const numbers = Object.keys(days).map(Number).sort((a, b) => a - b);
-  for (const slot of ['breakfast', 'dinner']) {
+  for (const slot of ['breakfast', 'lunch', 'dinner']) {
     let prev = null; // что было накануне в этом приёме пищи
     for (const n of numbers) {
       const id = days[String(n)]?.[slot];

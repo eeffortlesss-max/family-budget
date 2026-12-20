@@ -12,7 +12,7 @@
   <script>
     // Оформление выставляем сразу, до отрисовки, чтобы не мигало (то же правило, что в app.js)
     (function () {
-      var ok = ['matcha', 'graphite', 'sakura']; var d = localStorage.getItem('design');
+      var ok = ['matcha', 'graphite', 'sakura', 'winter']; var d = localStorage.getItem('design');
       if (ok.indexOf(d) < 0) d = (d === 'night' || d === 'sunset') ? 'graphite' : (d === 'warm' || d === 'paper') ? 'matcha' : (matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'matcha');
       document.documentElement.dataset.design = d;
     })();

@@ -215,3 +215,19 @@ test('остатки прошлого месяца вычитаются из п�
   assert.equal(next[0].qty, 1); // нужно 1000, дома 600 → докупить 400 → 1 пачка
   assert.equal(next[0].left, 600 + 800 - 1000);
 });
+
+test('рецепты без цены: список «чего нет», в дешёвое меню не попадают; остатки удешевляют блюдо', async () => {
+  const { recipeMissing, recipeCostKop, buildCheapMenu } = await import('../logic.js');
+  const products = {
+    'p-a': { name: 'А', kind: 'weight', price: 1000, packSize: 0, unit: 'g', aisle: 'мясное' },
+    'n-b': { name: 'Б', kind: 'weight', price: 0, packSize: 0, unit: 'g', aisle: 'овощи' },
+  };
+  const ok = { slot: 'dinner', type: 'cook', keepDays: 3, ingredients: [{ productId: 'p-a', amount: 1000 }] };
+  const bad = { slot: 'dinner', type: 'cook', keepDays: 3, ingredients: [{ productId: 'p-a', amount: 100 }, { productId: 'n-b', amount: 300 }] };
+  assert.deepEqual(recipeMissing(bad, products), ['Б']);
+  assert.deepEqual(recipeMissing(ok, products), []);
+  assert.equal(recipeCostKop(ok, products), 1000);
+  assert.equal(recipeCostKop(ok, products, { 'p-a': 400 }), 600); // 400 г уже дома
+  const m = buildCheapMenu({ ok, bad }, products, { days: 3 });
+  assert.ok(Object.values(m.days).every((d) => d.dinner === 'ok'), 'блюдо без цены не берётся');
+});

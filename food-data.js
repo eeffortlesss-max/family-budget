@@ -6,6 +6,7 @@
 //   products   → { items: { 'p-peas': { name, kind, price, packSize, unit, waste, aisle, hidden } } }
 //   recipes    → { items: { 'd-peasoup': { name, type, keepDays, note, ingredients: [{ productId, amount }] } } }
 //   menu-ГГГГ-ММ → { startDate: 'ГГГГ-ММ-ДД', days: { '1': { breakfast: 'id', dinner: 'id' } }, shopping: {}, eaten: {} }
+import { MORE_PRODUCTS, MORE_RECIPES } from './food-more.js';
 // Деньги — копейки, количества — целые г / мл / шт.
 
 // Склеивает два объекта «вглубь»: вложенные объекты объединяются, остальное (числа, текст, списки) заменяется.
@@ -91,6 +92,7 @@ const CATALOG = {
   'm-apple-fuji': M('Яблоки фуджи', 120, 'фрукты'),
   'm-lemon': M('Лимон', 2500, 'фрукты'),
   'm-banana': M('Банан', 318, 'фрукты'),
+  ...MORE_PRODUCTS, // новые продукты без цены: цену вводит сам человек
 };
 
 // ---------- Стартовые рецепты ----------
@@ -175,10 +177,11 @@ const RECIPES = {
   'b-caviar-omelet': { treat: true, name: 'Праздничный омлет с красной икрой', type: 'day', keepDays: 1, note: 'Не дёшево, на праздник. ' + ASSUMED, ingredients: [I('p-egg', 4), I('p-milk', 100), I('p-butter', 10), I('p-caviar', 60)] },
   'b-kefir-blini-juice': { name: 'Блины на кефире с соком', type: 'day', keepDays: 1, note: 'Сок выпить за 2 дня. ' + ASSUMED, ingredients: [I('p-flour', 120), I('p-kefir0', 250), I('p-egg', 2), I('p-soda', 3), I('p-butter', 10), I('p-juice', 400)] },
   'b-egg-cold': { name: 'Яйца вкрутую с сыром Янтарь и колбасой', type: 'day', keepDays: 1, note: ASSUMED, ingredients: [I('p-egg', 4), I('p-yantar', 80), I('p-venger', 60)] },
+  ...MORE_RECIPES, // ещё обеды, ужины и завтраки с описанием «как готовить»
 };
 
-// Приём пищи у каждого рецепта: по номеру (b- завтрак, d- ужин)
-for (const [id, r] of Object.entries(RECIPES)) r.slot = id.startsWith('b-') ? 'breakfast' : 'dinner';
+// Приём пищи у каждого рецепта: по номеру (b- завтрак, l- обед, d- ужин)
+for (const [id, r] of Object.entries(RECIPES)) r.slot = id.startsWith('b-') ? 'breakfast' : id.startsWith('l-') ? 'lunch' : 'dinner';
 
 // Количества из списка покупок пользователя, которые отличаются от «самого экономного» расчёта:
 // молоко 7 пачек, яйца 50 шт, сметана 2 пачки, курица 3 кг. Остальное программа считает сама.

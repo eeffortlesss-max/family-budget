@@ -150,14 +150,14 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   ok(/maximum-scale=1/.test(await p.$eval('meta[name=viewport]', (m) => m.content)) && (await p.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === 'manipulation', 'увеличение двойным нажатием выключено');
   await p.click('[data-tab=settings]');
   const designs = await p.$$eval('.design-opt', (b) => b.map((x) => x.dataset.design));
-  ok(designs.join() === 'matcha,graphite,sakura', 'три оформления (зелёное, чёрное, розовое): ' + designs.join());
+  ok(designs.join() === 'matcha,graphite,sakura,winter', 'четыре оформления (лес, сияние, океан, зима): ' + designs.join());
   const bgs = new Set();
   for (const d of designs) {
     await p.click(`.design-opt[data-design=${d}]`);
     bgs.add(await p.evaluate(() => getComputedStyle(document.body).backgroundColor));
     ok((await p.evaluate(() => document.documentElement.dataset.design)) === d && (await p.evaluate(() => localStorage.getItem('design'))) === d, 'оформление «' + d + '» включается и запоминается');
   }
-  ok(bgs.size === 3, 'у трёх оформлений разный фон: ' + [...bgs].join(' | '));
+  ok(bgs.size === 4, 'у четырёх оформлений разный фон: ' + [...bgs].join(' | '));
   await p.click(".design-opt[data-design=graphite]");
   await p.click('[data-tab=budget]');
   await p.evaluate(() => { document.querySelectorAll('.cat-row[open]').forEach((d) => d.removeAttribute('open')); scrollTo(0, 0); });
