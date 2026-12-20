@@ -484,7 +484,7 @@ export function createFoodUI(ctx) {
   const boughtFields = (l, amount) => (l.outside ? { checked: true, factKop: amount } : { checked: true, boughtQty: l.qty, boughtKop: l.planKop, factKop: amount });
   async function markBought(l, amount) {
     await menuPatch({ shopping: { [l.key]: boughtFields(l, amount) } });
-    await store.addEntry({ id: entryId(l.key), type: 'expense', amount, category: 'продукты', who: who(), date: today() });
+    await store.addEntry({ id: entryId(l.key), type: 'expense', amount, category: 'продукты', note: l.name, who: who(), date: today() }); // в комментарий сам пишется, что купили
   }
   // Найти трату по номеру. В облаке в памяти лежит только выбранный месяц, поэтому спрашиваем хранилище.
   // Возвращает запись, null (её нет) или undefined (не удалось узнать, например нет связи).
@@ -518,7 +518,7 @@ export function createFoodUI(ctx) {
     toast('Отметка снята', 'Отменить', async () => {
       await menuPatch({ shopping: { [key]: boughtFields(l, l.factKop) } });
       if (removeExpense) {
-        const { id, createdAt, ...was } = e || { type: 'expense', amount: l.factKop, category: 'продукты', who: who(), date: today() };
+        const { id, createdAt, ...was } = e || { type: 'expense', amount: l.factKop, category: 'продукты', note: l.name, who: who(), date: today() };
         await store.addEntry({ id: entryId(key), ...was });
       }
     });
@@ -534,7 +534,7 @@ export function createFoodUI(ctx) {
     await menuPatch({ shopping: { [key]: { factKop: v } } });
     const id = entryId(key);
     const e = await findEntry(id);
-    if (e === null) await store.addEntry({ id, type: 'expense', amount: v, category: 'продукты', who: who(), date: today() }); // траты правда нет
+    if (e === null) await store.addEntry({ id, type: 'expense', amount: v, category: 'продукты', note: l.name, who: who(), date: today() }); // траты правда нет
     else await store.updateEntry(id, { amount: v }); // есть (или не знаем): меняем только сумму, остальное не трогаем
   }
   // Нажатие на название: количество (или сумму для позиции вне каталога)

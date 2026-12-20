@@ -11,7 +11,7 @@ const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', '�
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Три ночных оформления: «Лес» (matcha), «Сияние» (graphite), «Океан» (sakura); ключи прежние, чтобы выбор не потерялся. Выбранное помним в телефоне. Прежние названия переводим на ближайшие.
-const DESIGNS = [['matcha', 'Лес', '#0A2415'], ['graphite', 'Сияние', '#08101F'], ['sakura', 'Океан', '#030A14']];
+const DESIGNS = [['matcha', 'Лес', '#0A2415'], ['graphite', 'Сияние', '#000000'], ['sakura', 'Океан', '#030A14']];
 const design = () => {
   const saved = localStorage.getItem('design');
   if (DESIGNS.some((d) => d[0] === saved)) return saved;
@@ -224,6 +224,8 @@ export async function start(store) {
   }
 
   // ---------- Экраны ----------
+  // Красная урна справа: появляется, когда запись сдвинули пальцем влево
+  const delBtnHtml = (e) => `<button type="button" class="row-del" data-del="${esc(e.id)}" aria-label="Удалить запись: ${esc(e.category)}">${icon('trash', 22)}</button>`;
   function homeScreen() {
     const t = monthTotals(state.entries, state.month, mandatory());
     const sp = savingsProgress(state.entries, state.month, state.settings.goal);
@@ -233,9 +235,9 @@ export async function start(store) {
       ? shown.map((e) => `
         <div class="entry" data-edit="${esc(e.id)}" role="button" tabindex="0" aria-label="Изменить запись: ${esc(e.category)}">
           ${entryIcon(e)}
-          <div class="grow"><div class="title">${esc(e.category)} <span class="muted">· ${esc(e.who)}</span></div><div class="muted">${esc(TYPE_NAMES[e.type])}, ${esc(niceDate(e.date))}${e.origCur ? ` · ${foreignText(e.origAmount, e.origCur)}` : ''}</div></div>
+          <div class="grow"><div class="title">${esc(e.category)} <span class="muted">· ${esc(e.who)}</span></div><div class="muted">${esc(TYPE_NAMES[e.type])}, ${esc(niceDate(e.date))}${e.origCur ? ` · ${foreignText(e.origAmount, e.origCur)}` : ''}</div>${e.note ? `<div class="entry-note">${esc(e.note)}</div>` : ''}</div>
           <div class="sum ${esc(e.type)}">${e.type === 'income' ? '+' : e.type === 'saving' ? '→' : '−'}${money(e.amount)}</div>
-          <span class="edit-hint" aria-hidden="true">${icon('pencil', 15)}</span>
+          <span class="edit-hint" aria-hidden="true">${icon('pencil', 15)}</span>${delBtnHtml(e)}
         </div>`).join('')
       : `<div class="empty"><div class="empty-ico" aria-hidden="true">${icon('receipt', 40)}</div><b>Здесь пока ничего нет</b><p class="muted">В этом месяце записей ещё нет. Добавьте первую трату или доход.</p><button data-open-add>Добавить трату</button></div>`;
     const noteLeft = t.left < 0 ? 'Расходы больше доходов. Давайте притормозим' : t.income === 0 && t.expense === 0 ? 'Добавьте доходы, и мы посчитаем остаток' : 'Можно спокойно планировать';
@@ -258,7 +260,7 @@ export async function start(store) {
       <h2>${state.rows > 10 ? 'Записи месяца' : 'Последние записи'}</h2><div class="card list">${rows}</div>
       ${list.length > shown.length ? `<button class="secondary wide" data-show-all>Показать ещё (${Math.min(50, list.length - shown.length)} из ${list.length - shown.length})</button>` : ''}
       ${state.rows > 10 && list.length > 10 ? '<button class="secondary wide" data-show-less>Свернуть</button>' : ''}
-      ${list.length ? '<p class="muted center hint">Нажмите на запись, чтобы изменить или удалить её</p>' : ''}`;
+      ${list.length ? '<p class="muted center hint">Нажмите на запись, чтобы изменить. Сдвиньте влево, чтобы удалить</p>' : ''}`;
   }
 
   // Полоска «курс и бензин» на Главной (по нажатию — в Настройки, где их меняют)
@@ -372,7 +374,7 @@ export async function start(store) {
     return `<div class="mini-list">${list.map((e) => `<div class="mini-entry" data-edit="${esc(e.id)}" role="button" tabindex="0" aria-label="Изменить запись: ${esc(name)}, ${esc(niceDate(e.date))}">
       <b class="${esc(e.type)}">${e.type === 'income' ? '+' : e.type === 'saving' ? '→' : '−'}${money(e.amount)}</b>
       <span class="me-ico" aria-hidden="true">${icon('pencil', 14)}</span>
-      <span class="me-meta">${esc(niceDate(e.date))} · ${esc(e.who)}</span>
+      <span class="me-meta">${esc(niceDate(e.date))} · ${esc(e.who)}${e.note ? ` · ${esc(e.note)}` : ''}</span>${delBtnHtml(e)}
     </div>`).join('')}</div>`;
   }
 
@@ -518,7 +520,11 @@ export async function start(store) {
       }, 0);
       return;
     }
+    const delB = ev.target.closest('.row-del');
+    if (delB) { await store.deleteEntry(delB.dataset.del); return; } // нажали красную урну — запись удаляется
+    if (swipeClicked) { swipeClicked = false; return; } // это был свайп, а не нажатие
     const row = ev.target.closest('[data-edit]');
+    if (row && row.classList.contains('swiped')) { row.classList.remove('swiped'); return; } // нажали на сдвинутую запись — просто закрываем урну
     if (row) { openEdit(row.dataset.edit); return; }
     const el = ev.target.closest('button');
     if (!el) return;
@@ -587,6 +593,36 @@ export async function start(store) {
     } catch (err) { alert('Не получилось выгрузить данные. Проверьте интернет и повторите.'); }
     finally { btn.disabled = false; btn.textContent = label; }
   }
+  // Свайп справа налево: запись сдвигается и справа появляется красная урна.
+  let swipe = null, swipeClicked = false;
+  const SWIPE_W = 76;
+  const closeSwiped = (except) => view.querySelectorAll('.swiped').forEach((r) => { if (r !== except) r.classList.remove('swiped'); });
+  view.addEventListener('pointerdown', (ev) => {
+    const row = ev.target.closest('.entry[data-edit], .mini-entry[data-edit]');
+    closeSwiped(row);
+    swipe = row && !ev.target.closest('.row-del') ? { row, x: ev.clientX, y: ev.clientY, moved: false, base: row.classList.contains('swiped') ? -SWIPE_W : 0, t: 0 } : null;
+  });
+  view.addEventListener('pointermove', (ev) => {
+    if (!swipe) return;
+    const dx = ev.clientX - swipe.x, dy = ev.clientY - swipe.y;
+    if (!swipe.moved) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.5) return; // пока не ясно, что палец ведут вбок
+      swipe.moved = true; swipe.row.style.transition = 'none';
+    }
+    swipe.t = Math.max(-SWIPE_W, Math.min(0, swipe.base + dx));
+    swipe.row.style.transform = `translateX(${swipe.t}px)`;
+  });
+  const endSwipe = () => {
+    if (!swipe) return;
+    if (swipe.moved) { // отпустили: либо остаётся открытой урна, либо запись возвращается на место
+      swipe.row.style.transition = ''; swipe.row.style.transform = '';
+      swipe.row.classList.toggle('swiped', swipe.t < -SWIPE_W / 2);
+      swipeClicked = true; setTimeout(() => { swipeClicked = false; }, 400);
+    }
+    swipe = null;
+  };
+  view.addEventListener('pointerup', endSwipe);
+  view.addEventListener('pointercancel', endSwipe);
   // Запись можно открыть с клавиатуры (Enter / пробел).
   view.addEventListener('keydown', (ev) => {
     food.onKey(ev);
@@ -718,7 +754,7 @@ export async function start(store) {
     titleEl.textContent = 'Новая запись'; delBtn.hidden = true;
     fillLists();
     document.getElementById('date').value = defaultDate();
-    amountEl.value = ''; errEl.hidden = true;
+    amountEl.value = ''; errEl.hidden = true; document.getElementById('note').value = '';
     fillCurrencies(); showEquivalent();
     document.querySelector('input[name=type][value=expense]').checked = true; // каждый раз начинаем с «Трата»
     syncCat();
@@ -736,6 +772,7 @@ export async function start(store) {
     document.getElementById('category').value = e.category;
     document.getElementById('who').value = e.who;
     document.getElementById('date').value = e.date;
+    document.getElementById('note').value = e.note || '';
     fillCurrencies(e.origCur);
     amountEl.value = toInput(e.origCur ? e.origAmount : e.amount); errEl.hidden = true; showEquivalent();
     document.querySelector(`input[name=type][value=${e.type}]`).checked = true;
@@ -787,6 +824,7 @@ export async function start(store) {
       type: document.querySelector('input[name=type]:checked').value,
       amount, category: document.querySelector('input[name=type]:checked').value === 'expense' ? document.getElementById('category').value : TYPE_NAMES[document.querySelector('input[name=type]:checked').value],
       who: document.getElementById('who').value, date: document.getElementById('date').value || defaultDate(),
+      note: document.getElementById('note').value.trim(),
     };
     // Предупреждение, если категория подошла к лимиту или превысила его
     let alerts = [];
