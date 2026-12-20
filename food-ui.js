@@ -433,16 +433,18 @@ export function createFoodUI(ctx) {
   }
   function swapSheet() {
     const { lines, days } = derived();
-    const left = Object.fromEntries(lines.map((l) => [l.key, l.left]));
+    const left = Object.fromEntries(lines.map((l) => [l.key, l.left])); // с учётом всего списка покупок (даже ненакупленного)
+    // «Реально в руках»: только купленное (с галочкой) и остатки с прошлого месяца, минус то, что нужно по меню
+    const inHand = Object.fromEntries(lines.map((l) => [l.key, (l.checked ? l.bought : 0) + (l.have || 0) - l.need]));
     const currentId = days[String(sheet.n)]?.[sheet.slot];
     const cur = ui.food.recipes[currentId];
     // Хватит ли продуктов: остаток плюс то, что освободится от прежнего блюда, должен покрыть новое
-    const check = (r) => {
+    const check = (r, stock = left) => {
       const missing = [];
       for (const ing of r.ingredients || []) {
         const p = ui.food.products[ing.productId]; const waste = p?.waste || 0;
         const freed = (cur?.ingredients || []).filter((c) => c.productId === ing.productId).reduce((s, c) => s + grossNeed(c.amount, waste), 0);
-        if ((left[ing.productId] ?? 0) + freed < grossNeed(ing.amount, waste)) missing.push(productName(ing.productId));
+        if ((stock[ing.productId] ?? 0) + freed < grossNeed(ing.amount, waste)) missing.push(productName(ing.productId));
       }
       return missing;
     };
@@ -453,7 +455,8 @@ export function createFoodUI(ctx) {
       .sort((a, b) => (Number(noPrice(a)) - Number(noPrice(b))) || (a.dayKop - b.dayKop) || a.name.localeCompare(b.name, 'ru')); // сначала дешёвые, блюда без цены в конце
     const rows = options.map((r) => {
       const miss = check(r); const np = missingOf(r);
-      return `<button type="button" class="pick" data-sheet="pick" data-id="${esc(r.id)}"><span class="pick-head"><b>${esc(r.name)}</b><span class="pick-price">${np.length ? 'нет цены' : '≈ ' + money(r.dayKop) + ' в день'}</span></span><span class="${miss.length ? 'warn-text' : 'ok-text'}">${miss.length ? 'Докупить: ' + esc(miss.join(', ')) : '✓ Продуктов хватит'}</span></button>`;
+      const inHandOk = !miss.length && check(r, inHand).length === 0; // всё уже есть дома или куплено
+      return `<button type="button" class="pick" data-sheet="pick" data-id="${esc(r.id)}"><span class="pick-head"><b>${esc(r.name)}</b><span class="pick-price">${np.length ? 'нет цены' : '≈ ' + money(r.dayKop) + ' в день'}</span></span><span class="${miss.length ? 'warn-text' : 'ok-text'}">${miss.length ? 'Докупить: ' + esc(miss.join(', ')) : inHandOk ? '✓ Все продукты уже есть' : 'Хватит, если купить по списку'}</span></button>`;
     }).join('');
     const run = sheet.run;
     const span = run && run.to > run.from ? `Замена касается всех ${run.to - run.from + 1} дней этого ужина (с ${run.from} по ${run.to}).` : '';
