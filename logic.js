@@ -544,3 +544,16 @@ export function buildHabitMenu(recipes, products, { days = 30, stock = {} } = {}
   for (const d of Object.values(plan)) for (const id of Object.values(d)) sum += recipeDayKop(recipes[id], products, stock);
   return { days: plan, avgDayKop: Math.round(sum / Math.max(1, days)) };
 }
+
+// Сколько порций выходит из рецепта. Количества в рецептах даны на двоих: день = 2 порции (по одной на человека),
+// готовка на несколько дней = 2 порции на каждый день. Своё число можно записать в recipe.servings.
+export function servingsOf(recipe) {
+  if (recipe?.servings > 0) return Math.round(recipe.servings);
+  return 2 * (recipe?.type === 'cook' ? Math.max(1, recipe.keepDays || 1) : 1);
+}
+// Текст для экрана: «6 порций — по 3 на человека (на двоих)».
+export function servingsText(recipe) {
+  const n = servingsOf(recipe); const per = n / 2;
+  const word = (k) => (k % 10 === 1 && k % 100 !== 11 ? 'порция' : [2, 3, 4].includes(k % 10) && ![12, 13, 14].includes(k % 100) ? 'порции' : 'порций');
+  return `${n} ${word(n)} — по ${Number.isInteger(per) ? per : String(per).replace('.', ',')} на человека (на двоих)`;
+}

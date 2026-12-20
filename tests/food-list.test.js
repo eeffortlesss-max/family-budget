@@ -244,3 +244,12 @@ test('меню «как привыкли»: бутерброды, суп и «с
   }
   assert.ok(Object.values(m.days).some((d) => d.breakfast === 'b-sw-caviar'), 'икра тоже бывает');
 });
+
+test('порции: день — 2 (по одной на человека), готовка на 3 дня — 6, своё число важнее', async () => {
+  const { servingsOf, servingsText } = await import('../logic.js');
+  assert.equal(servingsOf({ type: 'day' }), 2);
+  assert.equal(servingsOf({ type: 'cook', keepDays: 3 }), 6);
+  assert.equal(servingsOf({ type: 'cook', keepDays: 3, servings: 8 }), 8);
+  assert.equal(servingsText({ type: 'cook', keepDays: 3 }), '6 порций — по 3 на человека (на двоих)');
+  assert.equal(servingsText({ type: 'day' }), '2 порции — по 1 на человека (на двоих)');
+});

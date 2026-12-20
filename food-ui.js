@@ -1,7 +1,7 @@
 // food-ui.js — вкладка «Продукты»: экраны, окна редактирования и нажатия.
 // Расчёты берём из logic.js, данные — из хранилища (store.getMeta / patchMeta).
 // app.js создаёт эту вкладку одной строкой (createFoodUI) и передаёт нужные помощники.
-import { parseAmount, dayNumber, dinnerRun, buildShoppingList, leftoverStock, recipeMissing, buildHabitMenu, shoppingTotals, grossNeed, recipeDayKop, buildCheapMenu } from './logic.js';
+import { parseAmount, dayNumber, dinnerRun, buildShoppingList, leftoverStock, recipeMissing, buildHabitMenu, servingsOf, servingsText, shoppingTotals, grossNeed, recipeDayKop, buildCheapMenu } from './logic.js';
 import { loadStarterSet, menuDocId, starterSet } from './food-data.js';
 import { HOWTO } from './food-howto.js';
 
@@ -30,7 +30,7 @@ export function createFoodUI(ctx) {
     const text = howtoOf(id, r);
     const items = (r.ingredients || []).map((i) => `<li>${esc(productName(i.productId))} <b>${esc(fmtQty(i.amount, ui.food.products[i.productId]?.unit || 'g'))}</b></li>`).join('');
     if (!text && !items) return '';
-    return `<details class="howto"><summary>Как готовить</summary><div class="howto-body"><div class="muted">Что нужно</div><ul class="takeout">${items}</ul>${text ? `<div class="muted">Как делать</div><p>${stepsHtml(text)}</p>` : '<p class="muted">Описания пока нет. Его можно добавить в «Мои блюда».</p>'}</div></details>`;
+    return `<details class="howto"><summary>Как готовить</summary><div class="howto-body"><div class="muted">Что нужно · ${esc(servingsText(r))}</div><ul class="takeout">${items}</ul>${text ? `<div class="muted">Как делать</div><p>${stepsHtml(text)}</p>` : '<p class="muted">Описания пока нет. Его можно добавить в «Мои блюда».</p>'}</div></details>`;
   }
   const trim = (x) => String(Math.round(x * 100) / 100).replace('.', ','); // 1.5 -> "1,5"
   // 1250, 'g' -> "1,25 кг"; 300, 'ml' -> "300 мл"; 4, 'pcs' -> "4 шт"
@@ -253,7 +253,7 @@ export function createFoodUI(ctx) {
     let all = Object.entries(recipes).map(([id, r]) => ({ id, ...r, dayKop: recipeDayKop(r, ui.food.products) }))
       .filter((r) => !q || r.name.toLowerCase().includes(q) || (r.ingredients || []).some((i) => productName(i.productId).toLowerCase().includes(q)));
     all = ui.sort === 'cheap' ? all.sort((a, b) => (Number(missingOf(a).length > 0) - Number(missingOf(b).length > 0)) || a.dayKop - b.dayKop || a.name.localeCompare(b.name, 'ru')) : all.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-    const saladRow = (r) => `<div class="food-row ${r.hidden ? 'dim' : ''}" data-food="edit-recipe" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${esc(r.name)}</div><div class="muted">${missingOf(r).length ? `<span class="warn-text">нужна цена: ${esc(missingOf(r).slice(0, 2).join(', '))}</span>` : `≈ ${money(r.dayKop)} на день`} · ${(r.ingredients || []).length} продуктов${r.hidden ? ' · скрыт' : ''}</div></div><span class="chev">›</span></div>`;
+    const saladRow = (r) => `<div class="food-row ${r.hidden ? 'dim' : ''}" data-food="edit-recipe" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${esc(r.name)}</div><div class="muted">${missingOf(r).length ? `<span class="warn-text">нужна цена: ${esc(missingOf(r).slice(0, 2).join(', '))}</span>` : `≈ ${money(r.dayKop)} на день`} · ${(r.ingredients || []).length} продуктов · ${servingsOf(r)} порц.${r.hidden ? ' · скрыт' : ''}</div></div><span class="chev">›</span></div>`;
     if (ui.cat === 'salads') { // отдельная вкладка «Салаты»: простой список без папок
       const sal = all.filter((r) => r.slot === 'salad');
       if (!sal.length) return starterCard('Салатов пока нет');
@@ -265,7 +265,7 @@ export function createFoodUI(ctx) {
     const row = (r) => {
       const len = r.slot === 'dinner' ? runs.get(r.id) || 0 : 0;
       const warn = len > 1 && r.keepDays && len > r.keepDays ? `<div class="warn-text">Варим на ${len} дн., хранится ${r.keepDays}</div>` : '';
-      return `<div class="food-row ${r.hidden ? 'dim' : ''}" data-food="edit-recipe" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${esc(r.name)}</div><div class="muted">${missingOf(r).length ? `<span class="warn-text">нужна цена: ${esc(missingOf(r).slice(0, 2).join(', '))}${missingOf(r).length > 2 ? ' и ещё ' + (missingOf(r).length - 2) : ''}</span>` : `≈ ${money(r.dayKop)} в день`} · ${(r.ingredients || []).length} продуктов${r.hidden ? ' · скрыт' : ''}${r.treat ? ' · праздничное' : ''}</div>${warn}</div><span class="chev">›</span></div>`;
+      return `<div class="food-row ${r.hidden ? 'dim' : ''}" data-food="edit-recipe" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${esc(r.name)}</div><div class="muted">${missingOf(r).length ? `<span class="warn-text">нужна цена: ${esc(missingOf(r).slice(0, 2).join(', '))}${missingOf(r).length > 2 ? ' и ещё ' + (missingOf(r).length - 2) : ''}</span>` : `≈ ${money(r.dayKop)} в день`} · ${(r.ingredients || []).length} продуктов · ${servingsOf(r)} порц.${r.hidden ? ' · скрыт' : ''}${r.treat ? ' · праздничное' : ''}</div>${warn}</div><span class="chev">›</span></div>`;
     };
     // Каждая группа — раскрывающийся блок. Что раскрыто, запоминаем (ui.open); при поиске раскрываем всё.
     const group = (slot, title) => {
@@ -371,13 +371,13 @@ export function createFoodUI(ctx) {
   function openRecipe(id, newSlot) {
     const r = id ? ui.food.recipes[id] : null;
     sheet = { type: 'recipe', id, draft: r
-      ? { name: r.name, slot: r.slot || (r.type === 'day' ? 'breakfast' : 'dinner'), keepDays: String(r.keepDays ?? ''), note: r.note || '', howto: howtoOf(id, r), ingredients: (r.ingredients || []).map((i) => ({ productId: i.productId, amount: String(i.amount) })) }
-      : { name: '', slot: newSlot || 'dinner', keepDays: newSlot ? '1' : '3', note: '', howto: '', ingredients: [{ productId: '', amount: '' }] } };
+      ? { name: r.name, slot: r.slot || (r.type === 'day' ? 'breakfast' : 'dinner'), keepDays: String(r.keepDays ?? ''), note: r.note || '', servings: r.servings ? String(r.servings) : '', howto: howtoOf(id, r), ingredients: (r.ingredients || []).map((i) => ({ productId: i.productId, amount: String(i.amount) })) }
+      : { name: '', slot: newSlot || 'dinner', keepDays: newSlot ? '1' : '3', note: '', servings: '', howto: '', ingredients: [{ productId: '', amount: '' }] } };
     showSheet();
   }
   function readRecipe() {
     const d = sheet.draft;
-    d.name = val('f-name', d.name); d.slot = val('f-slot', d.slot); d.keepDays = val('f-keep', d.keepDays); d.note = val('f-note', d.note); d.howto = val('f-howto', d.howto);
+    d.name = val('f-name', d.name); d.slot = val('f-slot', d.slot); d.keepDays = val('f-keep', d.keepDays); d.note = val('f-note', d.note); d.howto = val('f-howto', d.howto); d.servings = val('f-serv', d.servings);
     d.ingredients = [...sheetEl.querySelectorAll('.ing')].map((row) => ({ productId: row.querySelector('[data-ing=p]').value, amount: row.querySelector('[data-ing=a]').value }));
   }
   function recipeSheet() {
@@ -398,6 +398,8 @@ export function createFoodUI(ctx) {
       <h3 class="aisle">Ингредиенты</h3>${rows}
       <button type="button" class="secondary wide" data-sheet="add-ing">Добавить продукт</button>
       <details class="howto"${d.howto ? '' : ' open'}><summary>Как готовить</summary><label class="field"><textarea id="f-howto" rows="7" placeholder="1) … 2) … 3) …">${esc(d.howto)}</textarea></label></details>
+      <label class="field">Сколько всего порций (можно не указывать)<input id="f-serv" inputmode="numeric" value="${esc(d.servings)}" placeholder="${servingsOf({ type: d.slot === 'dinner' ? 'cook' : 'day', keepDays: Number(d.keepDays) || 1 })}"></label>
+      <div class="muted">Сейчас: ${esc(servingsText({ type: d.slot === 'dinner' ? 'cook' : 'day', keepDays: Number(d.keepDays) || 1, servings: Number(d.servings) || 0 }))}.</div>
       <label class="field">Заметка (необязательно)<input id="f-note" value="${esc(d.note)}"></label>
       ${errLine}
       <div class="row sticky-actions"><button type="button" class="secondary" data-sheet="cancel">Отмена</button><button type="button" data-sheet="save-recipe">Сохранить</button></div>
@@ -419,7 +421,7 @@ export function createFoodUI(ctx) {
     if (!Number.isInteger(keepDays) || keepDays < 0) return showErr('«Сколько дней хранится» — целое число');
     const id = sheet.id || `r-${Date.now().toString(36)}`;
     const existing = ui.food.recipes[id] || {};
-    await store.patchMeta('recipes', { items: { [id]: { ...existing, name, slot: d.slot, type: d.slot === 'dinner' ? 'cook' : 'day', keepDays, note: d.note.trim(), howto: d.howto.trim(), ingredients, hidden: !!existing.hidden } } });
+    await store.patchMeta('recipes', { items: { [id]: { ...existing, name, slot: d.slot, type: d.slot === 'dinner' ? 'cook' : 'day', keepDays, note: d.note.trim(), howto: d.howto.trim(), servings: /^\d+$/.test(d.servings.trim()) ? Number(d.servings) : null, ingredients, hidden: !!existing.hidden } } });
     closeSheet();
   }
 
