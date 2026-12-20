@@ -156,16 +156,28 @@ export function createFoodUI(ctx) {
     const pct = t.count ? Math.round((t.done / t.count) * 100) : 0;
     const diff = t.done && t.diff !== 0 ? ` <span class="${t.diff > 0 ? 'error' : ''}">(${t.diff > 0 ? '+' : t.diff < 0 ? '−' : ''}${money(Math.abs(t.diff))})</span>` : '';
     const whoOpts = ctx.settings().who.map((w) => `<option ${w === who() ? 'selected' : ''}>${esc(w)}</option>`).join('');
-    const head = `<div class="card">
+    const left = todo.reduce((sum, l) => sum + l.planKop, 0); // сколько ещё осталось купить (по плану)
+    // «Расход в день»: если есть позиции вне каталога, показываем сразу (там важна разница), иначе прячем в «Ещё»
+    const out = lines.some((l) => l.outside);
+    const perDay = { out, text: `Расход в день ≈ ${money(t.perDay)}${out ? ` (по каталогу ${money(t.perDayCatalog)})` : ''}` };
+    const head = `<div class="card shop-sticky">
       <div class="shop-head"><b>Куплено ${t.done} из ${t.count}</b><span class="muted">по плану ${money(t.plan)}</span></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="muted">Факт ${money(t.fact)}${diff}</div>
-      <div class="muted">Расход в день ≈ ${money(t.perDay)}${lines.some((l) => l.outside) ? ` (по каталогу ${money(t.perDayCatalog)})` : ''}</div>
-      <label class="field">Кто покупает<select id="food-who">${whoOpts}</select></label></div>`;
-    // непокупленное по отделам магазина
+      <div class="muted shop-left">Осталось ${todo.length} поз. ≈ ${money(left)} · факт ${money(t.fact)}${diff}</div>
+      ${perDay.out ? `<div class="muted">${perDay.text}</div>` : ''}
+      <details class="shop-more"><summary>Ещё</summary>
+        ${perDay.out ? '' : `<div class="muted">${perDay.text}</div>`}
+        <label class="field">Кто покупает<select id="food-who">${whoOpts}</select></label></details></div>`;
+    // Непокупленное: сначала по магазинам (идёшь по одному), внутри по отделам
     const rank = (a) => (AISLES.includes(a) ? AISLES.indexOf(a) : 99); // знакомые отделы по порядку, остальные в конце
-    const aisles = [...new Set(todo.map((l) => l.aisle))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'ru'));
-    const groups = aisles.map((a) => `<h3 class="aisle">${esc(a)}</h3><div class="card list">${todo.filter((l) => l.aisle === a).map(lineRow).join('')}</div>`).join('');
+    const storeOf = (l) => (l.outside ? 'other' : l.store === 'market' ? 'market' : l.store === 'extra' ? 'other' : 'sheriff');
+    const STORES = [['sheriff', 'Шериф'], ['market', 'Рынок'], ['other', 'Другое']];
+    const groups = STORES.map(([id, title]) => {
+      const part = todo.filter((l) => storeOf(l) === id); if (!part.length) return '';
+      const sum = part.reduce((acc, l) => acc + l.planKop, 0);
+      const aisles = [...new Set(part.map((l) => l.aisle))].sort((x, y) => rank(x) - rank(y) || x.localeCompare(y, 'ru'));
+      return `<h3 class="store-h"><span>${title}</span><span>${money(sum)}</span></h3>` + aisles.map((a) => `<h4 class="aisle-h">${esc(a)}</h4><div class="card list">${part.filter((l) => l.aisle === a).map(lineRow).join('')}</div>`).join('');
+    }).join('');
     const doneBlock = bought.length ? `<h3 class="aisle">Куплено</h3><div class="card list">${bought.map(lineRow).join('')}</div>` : '';
     const skippedBlock = skipped.length ? `<details class="card"><summary>Не покупаем (${skipped.length})</summary><div class="list">${skipped.map(lineRow).join('')}</div></details>` : '';
     // остатки: одна строка, только чтение
@@ -173,7 +185,8 @@ export function createFoodUI(ctx) {
     const restBlock = `<details class="card"><summary>Остатки на следующий месяц (${rest.length})</summary>
       ${rest.map((l) => `<div class="rest-row"><span>${esc(l.name)}</span><b>${esc(fmtQty(l.left, l.unit))}</b></div>`).join('') || '<p class="muted">Ничего не останется.</p>'}</details>`;
     return `${head}${todo.length ? groups : '<div class="card empty"><b>Всё куплено</b></div>'}${doneBlock}
-      <button class="secondary wide" data-food="add">+ Добавить в список</button>${skippedBlock}${restBlock}`;
+      <div class="card shop-total"><div><span class="muted">Всего по плану</span><b>${money(t.plan)}</b></div><div><span class="muted">Потрачено</span><b>${money(t.fact)}</b></div></div>
+      <button class="secondary wide" data-food="add">Добавить в список</button>${skippedBlock}${restBlock}`;
   }
   // Одна строка списка: галочка, название с количеством, цена
   function lineRow(l) {
@@ -186,7 +199,7 @@ export function createFoodUI(ctx) {
     const k = esc(l.key);
     return `<div class="shop-row ${l.checked ? 'done' : ''}">
       <button class="check ${l.checked ? 'on' : ''}" data-food="check" data-key="${k}" aria-pressed="${l.checked}" aria-label="Куплено: ${esc(l.name)}">${l.checked ? '✓' : ''}</button>
-      <div class="grow" data-food="qty" data-key="${k}" role="button" tabindex="0"><div class="title">${l.outside ? '' : storeBadge(l.store)}<span>${esc(l.name)}</span></div><div class="muted">${esc(qtyText)}${flags.length ? ' · ' + flags.join(' · ') : ''}</div></div>
+      <div class="grow" data-food="qty" data-key="${k}" role="button" tabindex="0"><div class="title"><span>${esc(l.name)}</span></div><div class="muted">${esc(qtyText)}${flags.length ? ' · ' + flags.join(' · ') : ''}</div></div>
       ${l.checked ? `<div class="price tap" data-food="price" data-key="${k}" role="button" tabindex="0">${money(l.factKop)}</div>` : `<div class="price">${money(l.planKop)}</div>`}</div>`;
   }
 

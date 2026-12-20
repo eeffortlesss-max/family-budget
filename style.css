@@ -444,3 +444,18 @@ button.pick .pick-head .pick-price { flex: none; white-space: nowrap; }
   .shop-row { gap: 8px; }
   .shop-row .store-badge { display: none; } /* на узком экране названию нужнее место; магазин виден в каталоге */
 }
+
+/* ---------- «Покупки»: закреплённый итог, магазины ---------- */
+.shop-sticky { position: sticky; top: 0; z-index: 3; padding: 12px 16px; margin-bottom: 12px; box-shadow: 0 6px 12px -6px rgba(0,0,0,.5); }
+.shop-sticky .shop-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.shop-sticky .bar { margin: 8px 0; }
+.shop-sticky .shop-left { font-size: 14px; }
+.shop-more { margin-top: 6px; }
+.shop-more summary { color: var(--accent); font-weight: 600; min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.shop-more .field { margin-top: 8px; }
+h3.store-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 20px 4px 4px; font-size: 18px; font-weight: 600; color: var(--text); text-transform: none; letter-spacing: 0; }
+h3.store-h span:last-child { color: var(--muted); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+h4.aisle-h { margin: 10px 6px 6px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.shop-total { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.shop-total div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.shop-total b { font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
