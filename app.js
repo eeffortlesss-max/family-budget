@@ -11,7 +11,7 @@ const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', '�
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Четыре ночных оформления (четвёртое — «Зима», winter): «Лес» (matcha), «Сияние» (graphite), «Океан» (sakura); ключи прежние, чтобы выбор не потерялся. Выбранное помним в телефоне. Прежние названия переводим на ближайшие.
-const DESIGNS = [['matcha', 'Лес', '#0A2415'], ['graphite', 'Сияние', '#000000'], ['sakura', 'Океан', '#030A14'], ['winter', 'Зима', '#0A1626']];
+const DESIGNS = [['matcha', 'Лес', '#0A2415'], ['graphite', 'Сияние', '#000000'], ['sakura', 'Океан', '#030A14'], ['winter', 'Зима', '#050C17']];
 const design = () => {
   const saved = localStorage.getItem('design');
   if (DESIGNS.some((d) => d[0] === saved)) return saved;

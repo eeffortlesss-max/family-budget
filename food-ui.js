@@ -1,11 +1,11 @@
 // food-ui.js — вкладка «Продукты»: экраны, окна редактирования и нажатия.
 // Расчёты берём из logic.js, данные — из хранилища (store.getMeta / patchMeta).
 // app.js создаёт эту вкладку одной строкой (createFoodUI) и передаёт нужные помощники.
-import { parseAmount, dayNumber, dinnerRun, buildShoppingList, leftoverStock, recipeMissing, shoppingTotals, grossNeed, recipeDayKop, buildCheapMenu } from './logic.js';
+import { parseAmount, dayNumber, dinnerRun, buildShoppingList, leftoverStock, recipeMissing, buildHabitMenu, shoppingTotals, grossNeed, recipeDayKop, buildCheapMenu } from './logic.js';
 import { loadStarterSet, menuDocId, starterSet } from './food-data.js';
 import { HOWTO } from './food-howto.js';
 
-const SLOT_NAMES = { breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин' };
+const SLOT_NAMES = { breakfast: 'Завтрак', lunch: 'Обед', salad: 'Салат', dinner: 'Ужин' };
 const KIND_NAMES = { pack: 'Упаковка', weight: 'На вес', piece: 'Штуки' };
 const AISLES = ['мясное', 'молочное', 'овощи', 'фрукты', 'крупы', 'бакалея', 'напитки', 'другое'];
 const UNIT_NAMES = { g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт' };
@@ -50,8 +50,8 @@ export function createFoodUI(ctx) {
   // Читаем каталог, рецепты и меню. Меню могло начаться в прошлом месяце, поэтому смотрим и туда.
   async function load() {
     try {
-      const products = await store.getMeta('products');
-      const recipes = await store.getMeta('recipes');
+      let products = await store.getMeta('products');
+      let recipes = await store.getMeta('recipes');
       let id = menuDocId(today());
       let menu = await store.getMeta(id);
       if (!menu.startDate) {
@@ -60,6 +60,13 @@ export function createFoodUI(ctx) {
         const prevId = menuDocId(m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, '0')}-01`);
         const prev = await store.getMeta(prevId);
         if (prev.startDate && dayNumber(prev.startDate, today()) <= 31) { id = prevId; menu = prev; }
+      }
+      // Новые продукты и рецепты из готового набора добавляем сами (меню, цены и всё своё не трогаем)
+      if (Object.keys(products.items || {}).length && !ui.autoAdded) {
+        ui.autoAdded = true;
+        const set = starterSet();
+        const miss = Object.keys(set.products).some((k) => !products.items[k]) || Object.keys(set.recipes).some((k) => !(recipes.items || {})[k]);
+        if (miss) { try { await loadStarterSet(store, today(), { menu: false }); products = await store.getMeta('products'); recipes = await store.getMeta('recipes'); } catch (e) { /* нет связи: попробуем в следующий раз */ ui.autoAdded = false; } }
       }
       ui.food = { products: products.items || {}, recipes: recipes.items || {}, menu };
       ui.menuId = id;
@@ -130,9 +137,11 @@ export function createFoodUI(ctx) {
     return `<div class="card hero-day"><div class="muted">${esc(niceDate(today()))}</div><div class="mid">День ${n} из 30</div>
       <div class="bar"><i style="width:${Math.round((n / 30) * 100)}%"></i></div>
       <div class="muted">Закупка на месяц по плану: ${money(tot.plan)}</div><div class="muted">≈ ${money(tot.perDay)} в день</div></div>
-      ${meal('breakfast')}${meal('lunch')}${meal('dinner')}${takeOutCard(n, day, days)}
-      <button class="secondary wide" data-food="month">${ui.showMonth ? 'Скрыть месяц' : 'Меню на 30 дней'}</button>${ui.showMonth ? `<button class="secondary wide" data-food="cheap">Собрать самое дешёвое меню</button>${monthView(days, n, menu.eaten || {})}` : ''}`;
+      ${meal('breakfast')}${meal('lunch')}${meal('salad')}${meal('dinner')}${habitCard(day)}${takeOutCard(n, day, days)}
+      <button class="secondary wide" data-food="month">${ui.showMonth ? 'Скрыть месяц' : 'Меню на 30 дней'}</button>${ui.showMonth ? `<button class="secondary wide" data-food="cheap">Собрать самое дешёвое меню</button><button class="secondary wide" data-food="habit">Составить меню: бутерброды, суп и второе, салат</button>${monthView(days, n, menu.eaten || {})}` : ''}`;
   }
+  // Если обедов и салатов в меню ещё нет, предлагаем собрать меню «как мы привыкли»
+  const habitCard = (day) => (day.lunch || day.salad ? '' : `<div class="card habit-card"><b>Меню под ваши привычки</b><p class="muted">Завтрак — бутерброды (Янтарь, колбаса, иногда икра). На обед и ужин разные блюда: суп и «сухое» по очереди. К столу салат.</p><button data-food="habit">Составить такое меню</button></div>`);
   const missingOf = (r) => recipeMissing(r, ui.food.products);
   // «Что достать»: продукты на сегодня. Ужин, приготовленный раньше, повторно не достаём.
   function takeOutCard(n, day, days) {
@@ -143,6 +152,7 @@ export function createFoodUI(ctx) {
     });
     if (day.breakfast) add(day.breakfast);
     if (day.lunch) add(day.lunch);
+    if (day.salad) add(day.salad);
     let dinnerNote = '';
     if (day.dinner) {
       const run = dinnerRun(days, n);
@@ -153,7 +163,7 @@ export function createFoodUI(ctx) {
   function monthView(days, n, eaten) {
     const rows = Object.keys(days).map(Number).sort((a, b) => a - b).map((k) => {
       const d = days[String(k)]; const e = eaten[String(k)] || {};
-      return `<div class="month-row ${k === n ? 'now' : ''}"><b>${k}</b><div class="grow"><div>${e.breakfast ? '✓ ' : ''}${esc(ui.food.recipes[d.breakfast]?.name || '—')}</div>${d.lunch ? `<div class="muted">${e.lunch ? '✓ ' : ''}${esc(ui.food.recipes[d.lunch]?.name || '—')}</div>` : ''}<div class="muted">${e.dinner ? '✓ ' : ''}${esc(ui.food.recipes[d.dinner]?.name || '—')}</div></div></div>`;
+      return `<div class="month-row ${k === n ? 'now' : ''}"><b>${k}</b><div class="grow"><div>${e.breakfast ? '✓ ' : ''}${esc(ui.food.recipes[d.breakfast]?.name || '—')}</div>${d.lunch ? `<div class="muted">${e.lunch ? '✓ ' : ''}${esc(ui.food.recipes[d.lunch]?.name || '—')}</div>` : ''}${d.salad ? `<div class="muted">${e.salad ? '✓ ' : ''}${esc(ui.food.recipes[d.salad]?.name || '—')}</div>` : ''}<div class="muted">${e.dinner ? '✓ ' : ''}${esc(ui.food.recipes[d.dinner]?.name || '—')}</div></div></div>`;
     }).join('');
     return `<div class="card list">${rows}</div>`;
   }
@@ -243,6 +253,12 @@ export function createFoodUI(ctx) {
     let all = Object.entries(recipes).map(([id, r]) => ({ id, ...r, dayKop: recipeDayKop(r, ui.food.products) }))
       .filter((r) => !q || r.name.toLowerCase().includes(q) || (r.ingredients || []).some((i) => productName(i.productId).toLowerCase().includes(q)));
     all = ui.sort === 'cheap' ? all.sort((a, b) => (Number(missingOf(a).length > 0) - Number(missingOf(b).length > 0)) || a.dayKop - b.dayKop || a.name.localeCompare(b.name, 'ru')) : all.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    const saladRow = (r) => `<div class="food-row ${r.hidden ? 'dim' : ''}" data-food="edit-recipe" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${esc(r.name)}</div><div class="muted">${missingOf(r).length ? `<span class="warn-text">нужна цена: ${esc(missingOf(r).slice(0, 2).join(', '))}</span>` : `≈ ${money(r.dayKop)} на день`} · ${(r.ingredients || []).length} продуктов${r.hidden ? ' · скрыт' : ''}</div></div><span class="chev">›</span></div>`;
+    if (ui.cat === 'salads') { // отдельная вкладка «Салаты»: простой список без папок
+      const sal = all.filter((r) => r.slot === 'salad');
+      if (!sal.length) return starterCard('Салатов пока нет');
+      return `<div class="card list">${sal.map(saladRow).join('')}</div>`;
+    }
     // Серии ужинов считаем один раз за отрисовку, а не для каждой строки
     const runs = new Map(); const days = ui.food.menu.days || {};
     for (const k of Object.keys(days).map(Number)) { const run = dinnerRun(days, k); if (run?.id) runs.set(run.id, Math.max(runs.get(run.id) || 0, run.to - run.from + 1)); }
@@ -263,13 +279,13 @@ export function createFoodUI(ctx) {
   function catalogView() {
     const { products, recipes } = ui.food;
     const seg = (v, text) => `<button class="${ui.cat === v ? 'on' : ''}" data-food="cat" data-v="${v}">${text}</button>`;
-    const bar = `<div class="segbar small">${seg('products', 'Продукты')}${seg('recipes', 'Рецепты')}</div>`;
+    const bar = `<div class="segbar small">${seg('products', 'Продукты')}${seg('recipes', 'Рецепты')}${seg('salads', 'Салаты')}</div>`;
     const set = starterSet(); // сколько продуктов и рецептов из готового набора ещё не добавлено
     const missing = Object.keys(set.products).filter((id) => !products[id]).length + Object.keys(set.recipes).filter((id) => !recipes[id]).length;
     const more = Object.keys(products).length && missing ? `<button class="secondary wide" data-food="starter-new">Добавить новое из готового набора (${missing})</button>` : '';
     const chip = (v, text) => `<button class="chip-btn ${ui.sort === v ? 'on' : ''}" data-food="sort" data-v="${v}" aria-pressed="${ui.sort === v}">${text}</button>`;
-    const tools = `<div class="food-tools"><label class="food-search"><input id="food-q" aria-label="Поиск по каталогу" type="search" enterkeyhint="search" autocomplete="off" placeholder="${ui.cat === 'products' ? 'Найти продукт' : 'Найти блюдо или продукт'}" value="${esc(ui.q || '')}"></label>${ui.cat === 'recipes' ? `<div class="chips-row">${chip('name', 'По названию')}${chip('cheap', 'Дешёвые первыми')}</div>` : ''}</div>`;
-    const add = ui.cat === 'products' ? '<button class="secondary wide" data-food="new-product">Новый продукт</button>' : '<button class="secondary wide" data-food="new-recipe">Новое блюдо</button>';
+    const tools = `<div class="food-tools"><label class="food-search"><input id="food-q" aria-label="Поиск по каталогу" type="search" enterkeyhint="search" autocomplete="off" placeholder="${ui.cat === 'products' ? 'Найти продукт' : ui.cat === 'salads' ? 'Найти салат' : 'Найти блюдо или продукт'}" value="${esc(ui.q || '')}"></label>${ui.cat !== 'products' ? `<div class="chips-row">${chip('name', 'По названию')}${chip('cheap', 'Дешёвые первыми')}</div>` : ''}</div>`;
+    const add = ui.cat === 'products' ? '<button class="secondary wide" data-food="new-product">Новый продукт</button>' : '<button class="secondary wide" data-food="new-recipe">' + (ui.cat === 'salads' ? 'Новый салат' : 'Новое блюдо') + '</button>';
     return `${bar}${tools}<div id="food-list">${catalogList()}</div>${add}${more}`;
   }
 
@@ -352,11 +368,11 @@ export function createFoodUI(ctx) {
   }
 
   // --- Рецепт ---
-  function openRecipe(id) {
+  function openRecipe(id, newSlot) {
     const r = id ? ui.food.recipes[id] : null;
     sheet = { type: 'recipe', id, draft: r
       ? { name: r.name, slot: r.slot || (r.type === 'day' ? 'breakfast' : 'dinner'), keepDays: String(r.keepDays ?? ''), note: r.note || '', howto: howtoOf(id, r), ingredients: (r.ingredients || []).map((i) => ({ productId: i.productId, amount: String(i.amount) })) }
-      : { name: '', slot: 'dinner', keepDays: '3', note: '', howto: '', ingredients: [{ productId: '', amount: '' }] } };
+      : { name: '', slot: newSlot || 'dinner', keepDays: newSlot ? '1' : '3', note: '', howto: '', ingredients: [{ productId: '', amount: '' }] } };
     showSheet();
   }
   function readRecipe() {
@@ -376,9 +392,9 @@ export function createFoodUI(ctx) {
     }).join('');
     return `<h2>${sheet.id ? 'Рецепт' : 'Новый рецепт'}</h2>
       <label class="field">Название<input id="f-name" value="${esc(d.name)}" maxlength="80"></label>
-      <div class="row2"><label class="field">Когда едим<select id="f-slot"><option value="breakfast" ${d.slot === 'breakfast' ? 'selected' : ''}>Завтрак</option><option value="lunch" ${d.slot === 'lunch' ? 'selected' : ''}>Обед</option><option value="dinner" ${d.slot === 'dinner' ? 'selected' : ''}>Ужин</option></select></label>
+      <div class="row2"><label class="field">Когда едим<select id="f-slot"><option value="breakfast" ${d.slot === 'breakfast' ? 'selected' : ''}>Завтрак</option><option value="lunch" ${d.slot === 'lunch' ? 'selected' : ''}>Обед</option><option value="salad" ${d.slot === 'salad' ? 'selected' : ''}>Салат</option><option value="dinner" ${d.slot === 'dinner' ? 'selected' : ''}>Ужин</option></select></label>
         <label class="field">Сколько дней хранится<input id="f-keep" inputmode="numeric" value="${esc(d.keepDays)}"></label></div>
-      <div class="muted">${d.slot === 'dinner' ? 'Ужин: количества указываются на ВСЮ готовку (суп на несколько дней).' : (d.slot === 'lunch' ? 'Обед' : 'Завтрак') + ': количества на один день, на двоих.'} В граммах, мл или штуках.</div>
+      <div class="muted">${d.slot === 'dinner' ? 'Ужин: количества указываются на ВСЮ готовку (суп на несколько дней).' : ({ lunch: 'Обед', salad: 'Салат' }[d.slot] || 'Завтрак') + ': количества на один день, на двоих.'} В граммах, мл или штуках.</div>
       <h3 class="aisle">Ингредиенты</h3>${rows}
       <button type="button" class="secondary wide" data-sheet="add-ing">Добавить продукт</button>
       <details class="howto"${d.howto ? '' : ' open'}><summary>Как готовить</summary><label class="field"><textarea id="f-howto" rows="7" placeholder="1) … 2) … 3) …">${esc(d.howto)}</textarea></label></details>
@@ -639,7 +655,8 @@ export function createFoodUI(ctx) {
     else if (a === 'add') openAdd();
     else if (a === 'new-product') openProduct(null);
     else if (a === 'edit-product') openProduct(el.dataset.id);
-    else if (a === 'new-recipe') openRecipe(null);
+    else if (a === 'habit') await buildHabit();
+    else if (a === 'new-recipe') openRecipe(null, ui.cat === 'salads' ? 'salad' : undefined);
     else if (a === 'edit-recipe') openRecipe(el.dataset.id);
     return true;
   }
@@ -669,6 +686,23 @@ export function createFoodUI(ctx) {
     const changes = {};
     for (let k = from; k <= 30; k++) changes[String(k)] = built.days[String(k - from + 1)];
     const shopping = {}; // свои количества под старое меню сбрасываем, список пересчитается сам; отметки о покупках не трогаем
+    for (const [key, m] of Object.entries(menu.shopping || {})) if (m.qty != null && !m.checked) shopping[key] = { qty: null };
+    await menuPatch({ days: changes, shopping });
+    ctx.refresh();
+    toast('Меню обновлено, список покупок пересчитан');
+  }
+  // «Составить такое меню»: бутерброды, суп и «сухое» по очереди, салат. С сегодняшнего дня (или с завтрашнего, если сегодня уже поели).
+  async function buildHabit() {
+    const { menu, recipes, products } = ui.food; const days = menu.days || {};
+    const n = derived().n; const eatenToday = menu.eaten?.[String(n)] || {};
+    const from = Math.max(1, (eatenToday.breakfast || eatenToday.lunch || eatenToday.dinner) ? n + 1 : n);
+    if (from > 30) { alert('Меню почти закончилось, менять уже нечего.'); return; }
+    const count = 30 - from + 1;
+    const built = buildHabitMenu(recipes, products, { days: count, stock: menu.stock || {} });
+    if (!confirm(`Заменить меню с ${from}-го по 30-й день?\nЗавтрак: бутерброды. Обед и ужин: суп и «сухое» по очереди. К ним салат.\nПримерно ≈ ${money(built.avgDayKop).replace(/&nbsp;/g, ' ')} в день (блюда без цены пока считаются не полностью).`)) return;
+    const changes = {};
+    for (let k = from; k <= 30; k++) changes[String(k)] = built.days[String(k - from + 1)];
+    const shopping = {};
     for (const [key, m] of Object.entries(menu.shopping || {})) if (m.qty != null && !m.checked) shopping[key] = { qty: null };
     await menuPatch({ days: changes, shopping });
     ctx.refresh();
