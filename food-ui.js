@@ -456,7 +456,7 @@ export function createFoodUI(ctx) {
     const rows = options.map((r) => {
       const miss = check(r); const np = missingOf(r);
       const inHandOk = !miss.length && check(r, inHand).length === 0; // всё уже есть дома или куплено
-      return `<button type="button" class="pick" data-sheet="pick" data-id="${esc(r.id)}"><span class="pick-head"><b>${esc(r.name)}</b><span class="pick-price">${np.length ? 'нет цены' : '≈ ' + money(r.dayKop) + ' в день'}</span></span><span class="${miss.length ? 'warn-text' : 'ok-text'}">${miss.length ? 'Докупить: ' + esc(miss.join(', ')) : inHandOk ? '✓ Все продукты уже есть' : 'Хватит, если купить по списку'}</span></button>`;
+      return `<button type="button" class="pick" data-sheet="pick" data-id="${esc(r.id)}"><span class="pick-head"><b>${esc(r.name)}</b><span class="pick-price">${np.length ? 'нет цены' : '≈ ' + money(r.dayKop) + ' в день'}</span></span><span class="${miss.length ? 'warn-text' : 'ok-text'}">${miss.length ? 'Докупить: ' + esc(miss.join(', ')) : inHandOk ? '✓ Все продукты уже есть' : 'Докупать не нужно: продукты уже есть в списке «Купить» (пока не куплены)'}</span></button>`;
     }).join('');
     const run = sheet.run;
     const span = run && run.to > run.from ? `Замена касается всех ${run.to - run.from + 1} дней этого ужина (с ${run.from} по ${run.to}).` : '';
