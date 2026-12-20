@@ -135,7 +135,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.click('[data-food=swap][data-slot=dinner]');
   await p.waitForSelector('.picklist');
   const pick = await text('.picklist');
-  ok(/Продуктов хватит|Докупить/.test(pick), 'в списке замены есть «хватит ли продуктов»');
+  ok(/Все продукты уже есть|Хватит, если купить|Докупить/.test(pick), 'в списке замены есть «хватит ли продуктов»');
   ok(/всех 4 дней/.test(await text('#food-sheet')), 'сказано, что замена на все 4 дня ужина');
   await p.click('[data-sheet=pick][data-id=d-plov]');
   await p.waitForFunction(() => /Плов с курицей/.test(document.querySelector('main').textContent));
