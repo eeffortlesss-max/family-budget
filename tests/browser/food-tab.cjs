@@ -148,8 +148,8 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.click('[data-food=seg][data-v=catalog]');
   await p.click('[data-food=cat][data-v=recipes]');
   ok((await p.$$('details.fold[open]')).length === 0, 'блоки «Ужины» и «Завтраки» свёрнуты');
-  ok((await p.$$('details.fold')).length === 2, 'два раскрывающихся блока');
-  ok((await p.$$('[data-food=edit-recipe]')).length === 71, 'в каталоге 71 рецепт');
+  ok((await p.$$('details.fold')).length === 3, 'три раскрывающихся блока (завтраки, обеды, ужины)');
+  ok((await p.$$('[data-food=edit-recipe]')).length === 113, 'в каталоге 113 рецептов');
   await p.click('details.fold[data-fold=dinner] > summary');
   await p.waitForTimeout(100);
   await p.click('[data-food=edit-recipe][data-id=d-pasta]');
@@ -170,8 +170,8 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
 
   console.log('Каталог');
   await p.click('[data-food=seg][data-v=catalog]');
-  ok((await p.$$('[data-food=edit-product]')).length === 39, 'в каталоге 39 продуктов');
-  ok((await p.$$('.food-row img.store-badge')).length === 30, 'у 30 продуктов Шерифа — логотип слева');
+  ok((await p.$$('[data-food=edit-product]')).length === 60, 'в каталоге 60 продуктов');
+  ok((await p.$$('.food-row img.store-badge')).length === 51, 'у 51 продукта Шерифа — логотип слева');
   ok((await p.$$('.food-row .ico.store-badge')).length === 9, 'у 9 рыночных — значок рынка');
   ok((await p.$$('[data-food=starter-new]')).length === 0, 'кнопки «добавить новые» нет, пока всё уже в каталоге');
   await p.click('[data-food=edit-product][data-id=p-peas]');
@@ -182,7 +182,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.click('[data-food=edit-product][data-id=p-mayo]');
   await p.click('[data-sheet=toggle-hide]');
   await p.waitForFunction(() => /скрыт/.test(document.querySelector('main').textContent));
-  ok((await p.$$('[data-food=edit-product]')).length === 39, 'скрытый продукт остался (удалить нельзя)');
+  ok((await p.$$('[data-food=edit-product]')).length === 60, 'скрытый продукт остался (удалить нельзя)');
   // ошибка формы продукта
   await p.click('[data-food=new-product]');
   await p.click('[data-sheet=save-product]');

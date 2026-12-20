@@ -1,10 +1,11 @@
 // food-ui.js — вкладка «Продукты»: экраны, окна редактирования и нажатия.
 // Расчёты берём из logic.js, данные — из хранилища (store.getMeta / patchMeta).
 // app.js создаёт эту вкладку одной строкой (createFoodUI) и передаёт нужные помощники.
-import { parseAmount, dayNumber, dinnerRun, buildShoppingList, shoppingTotals, grossNeed, recipeDayKop, buildCheapMenu } from './logic.js';
+import { parseAmount, dayNumber, dinnerRun, buildShoppingList, leftoverStock, recipeMissing, shoppingTotals, grossNeed, recipeDayKop, buildCheapMenu } from './logic.js';
 import { loadStarterSet, menuDocId, starterSet } from './food-data.js';
+import { HOWTO } from './food-howto.js';
 
-const SLOT_NAMES = { breakfast: 'Завтрак', dinner: 'Ужин' };
+const SLOT_NAMES = { breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин' };
 const KIND_NAMES = { pack: 'Упаковка', weight: 'На вес', piece: 'Штуки' };
 const AISLES = ['мясное', 'молочное', 'овощи', 'фрукты', 'крупы', 'бакалея', 'напитки', 'другое'];
 const UNIT_NAMES = { g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт' };
@@ -22,6 +23,15 @@ export function createFoodUI(ctx) {
   let sheet = null; // что открыто в окне: { type, id, draft, returnTo }
 
   // ---------- Помощники ----------
+  // «Как готовить»: свой текст рецепта или готовый из набора. Раскрывается только по нажатию.
+  const howtoOf = (id, r) => (r && r.howto) || HOWTO[id] || '';
+  const stepsHtml = (text) => esc(text).replace(/\s*(\d+)\)\s/g, '<br>$1) ').replace(/^<br>/, '');
+  function howtoBlock(id, r) {
+    const text = howtoOf(id, r);
+    const items = (r.ingredients || []).map((i) => `<li>${esc(productName(i.productId))} <b>${esc(fmtQty(i.amount, ui.food.products[i.productId]?.unit || 'g'))}</b></li>`).join('');
+    if (!text && !items) return '';
+    return `<details class="howto"><summary>Как готовить</summary><div class="howto-body"><div class="muted">Что нужно</div><ul class="takeout">${items}</ul>${text ? `<div class="muted">Как делать</div><p>${stepsHtml(text)}</p>` : '<p class="muted">Описания пока нет. Его можно добавить в «Мои блюда».</p>'}</div></details>`;
+  }
   const trim = (x) => String(Math.round(x * 100) / 100).replace('.', ','); // 1.5 -> "1,5"
   // 1250, 'g' -> "1,25 кг"; 300, 'ml' -> "300 мл"; 4, 'pcs' -> "4 шт"
   function fmtQty(n, unit) {
@@ -65,7 +75,7 @@ export function createFoodUI(ctx) {
   function derived() {
     const { products, recipes, menu } = ui.food;
     const days = menu.days || {};
-    const lines = buildShoppingList(days, recipes, products, menu.shopping || {});
+    const lines = buildShoppingList(days, recipes, products, menu.shopping || {}, menu.stock || {});
     return { lines, totals: shoppingTotals(lines), days, n: menu.startDate ? dayNumber(menu.startDate, today()) : 0 };
   }
 
@@ -109,18 +119,21 @@ export function createFoodUI(ctx) {
         if (r.keepDays && len > r.keepDays) warn = `Варим на ${len} дн., а хранится около ${r.keepDays}. Следите за свежестью`;
       }
       return `<div class="card meal ${eaten[slot] ? 'is-eaten' : ''}">
-        <div class="meal-top"><span class="muted">${SLOT_NAMES[slot]}</span><span class="price-chip">≈ ${money(recipeDayKop(r, ui.food.products))} в день</span></div><div class="mid">${esc(r.name)}</div>
+        <div class="meal-top"><span class="muted">${SLOT_NAMES[slot]}</span>${missingOf(r).length ? '<span class="price-chip warn-text">нужна цена</span>' : `<span class="price-chip">≈ ${money(recipeDayKop(r, ui.food.products))} в день</span>`}</div><div class="mid">${esc(r.name)}</div>
         ${sub ? `<div class="muted">${esc(sub)}</div>` : ''}${warn ? `<div class="note warn-text">${esc(warn)}</div>` : ''}
         ${r.note && slot === 'dinner' && !warn ? `<div class="muted">${esc(r.note)}</div>` : ''}
+        ${missingOf(r).length ? `<div class="note warn-text">Нет цены: ${esc(missingOf(r).join(', '))}. Введите её в «Мои блюда».</div>` : ''}
+        ${howtoBlock(day[slot], r)}
         <div class="row"><button class="${eaten[slot] ? 'secondary' : ''}" data-food="eat" data-slot="${slot}" aria-pressed="${!!eaten[slot]}">${eaten[slot] ? '✓ Съели' : 'Съели'}</button>
         <button class="secondary" data-food="swap" data-slot="${slot}">Заменить</button></div></div>`;
     };
     return `<div class="card hero-day"><div class="muted">${esc(niceDate(today()))}</div><div class="mid">День ${n} из 30</div>
       <div class="bar"><i style="width:${Math.round((n / 30) * 100)}%"></i></div>
       <div class="muted">Закупка на месяц по плану: ${money(tot.plan)}</div><div class="muted">≈ ${money(tot.perDay)} в день</div></div>
-      ${meal('breakfast')}${meal('dinner')}${takeOutCard(n, day, days)}
+      ${meal('breakfast')}${meal('lunch')}${meal('dinner')}${takeOutCard(n, day, days)}
       <button class="secondary wide" data-food="month">${ui.showMonth ? 'Скрыть месяц' : 'Меню на 30 дней'}</button>${ui.showMonth ? `<button class="secondary wide" data-food="cheap">Собрать самое дешёвое меню</button>${monthView(days, n, menu.eaten || {})}` : ''}`;
   }
+  const missingOf = (r) => recipeMissing(r, ui.food.products);
   // «Что достать»: продукты на сегодня. Ужин, приготовленный раньше, повторно не достаём.
   function takeOutCard(n, day, days) {
     const rows = [];
@@ -129,6 +142,7 @@ export function createFoodUI(ctx) {
       rows.push(`<li>${esc(productName(i.productId))} <b>${esc(fmtQty(i.amount, p?.unit || 'g'))}</b></li>`);
     });
     if (day.breakfast) add(day.breakfast);
+    if (day.lunch) add(day.lunch);
     let dinnerNote = '';
     if (day.dinner) {
       const run = dinnerRun(days, n);
@@ -139,7 +153,7 @@ export function createFoodUI(ctx) {
   function monthView(days, n, eaten) {
     const rows = Object.keys(days).map(Number).sort((a, b) => a - b).map((k) => {
       const d = days[String(k)]; const e = eaten[String(k)] || {};
-      return `<div class="month-row ${k === n ? 'now' : ''}"><b>${k}</b><div class="grow"><div>${e.breakfast ? '✓ ' : ''}${esc(ui.food.recipes[d.breakfast]?.name || '—')}</div><div class="muted">${e.dinner ? '✓ ' : ''}${esc(ui.food.recipes[d.dinner]?.name || '—')}</div></div></div>`;
+      return `<div class="month-row ${k === n ? 'now' : ''}"><b>${k}</b><div class="grow"><div>${e.breakfast ? '✓ ' : ''}${esc(ui.food.recipes[d.breakfast]?.name || '—')}</div>${d.lunch ? `<div class="muted">${e.lunch ? '✓ ' : ''}${esc(ui.food.recipes[d.lunch]?.name || '—')}</div>` : ''}<div class="muted">${e.dinner ? '✓ ' : ''}${esc(ui.food.recipes[d.dinner]?.name || '—')}</div></div></div>`;
     }).join('');
     return `<div class="card list">${rows}</div>`;
   }
@@ -194,6 +208,7 @@ export function createFoodUI(ctx) {
     const qtyText = l.outside ? 'вне каталога' : l.kind === 'pack' ? (l.packSize ? `${l.qty} × ${fmtQty(l.packSize, l.unit)}` : `${l.qty} уп.`) : l.kind === 'weight' ? fmtQty(l.qty, 'g') : `${l.qty} шт`;
     const flags = [];
     if (l.noPack) flags.push('<span class="error">укажи размер упаковки</span>');
+    if (l.have > 0) flags.push(`<span class="ok-text">дома есть ${esc(fmtQty(l.have, l.kind === 'weight' ? 'g' : l.unit))}</span>`);
     if (!l.outside && l.state === 'short') flags.push(`<span class="error">не хватает ${esc(fmtQty(-l.left, l.unit))}</span>`);
     else if (!l.outside && l.state === 'tight') flags.push('<span class="warn-text">хватит впритык</span>');
     if (l.priceChanged) flags.push('<span class="warn-text">Изменилось после покупки</span>');
@@ -214,23 +229,27 @@ export function createFoodUI(ctx) {
         .filter((p) => !q || p.name.toLowerCase().includes(q))
         .sort((a, b) => Number(!!a.hidden) - Number(!!b.hidden) || a.name.localeCompare(b.name, 'ru'));
       const row = (p) => {
-        const price = p.kind === 'weight' ? `${money(p.price)} за кг` : p.kind === 'piece' ? `${money(p.price)} за шт` : `${money(p.price)} за ${p.packSize ? esc(fmtQty(p.packSize, p.unit)) : '?'}`;
+        const price = !(p.price > 0) ? '<span class="warn-text">цена не указана</span>' : p.kind === 'weight' ? `${money(p.price)} за кг` : p.kind === 'piece' ? `${money(p.price)} за шт` : `${money(p.price)} за ${p.packSize ? esc(fmtQty(p.packSize, p.unit)) : '?'}`;
         return `<div class="food-row ${p.hidden ? 'dim' : ''}" data-food="edit-product" data-id="${esc(p.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${storeBadge(p.store)}<span>${esc(p.name)}</span></div><div class="muted">${price}${p.hidden ? ' · скрыт' : ''}</div></div><span class="chev">›</span></div>`;
       };
       if (!Object.keys(products).length) return starterCard('Пока нет продуктов');
-      return all.length ? `<div class="card list">${all.map(row).join('')}</div>` : noResults();
+      if (!all.length) return noResults();
+      // Продукты без цены — отдельным списком ниже. Как только введёшь цену, продукт переедет в основной список.
+      const noPrice = all.filter((p) => !(p.price > 0)); const withPrice = all.filter((p) => p.price > 0);
+      return (withPrice.length ? `<div class="card list">${withPrice.map(row).join('')}</div>` : '')
+        + (noPrice.length ? `<h3 class="aisle">Без цены · ${noPrice.length}</h3><p class="muted">Введите цену, и продукт попадёт в основной список. Блюда с такими продуктами пока не считаются.</p><div class="card list">${noPrice.map(row).join('')}</div>` : '');
     }
     // Рецепты: поиск по названию и по продуктам внутри
     let all = Object.entries(recipes).map(([id, r]) => ({ id, ...r, dayKop: recipeDayKop(r, ui.food.products) }))
       .filter((r) => !q || r.name.toLowerCase().includes(q) || (r.ingredients || []).some((i) => productName(i.productId).toLowerCase().includes(q)));
-    all = ui.sort === 'cheap' ? all.sort((a, b) => a.dayKop - b.dayKop || a.name.localeCompare(b.name, 'ru')) : all.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    all = ui.sort === 'cheap' ? all.sort((a, b) => (Number(missingOf(a).length > 0) - Number(missingOf(b).length > 0)) || a.dayKop - b.dayKop || a.name.localeCompare(b.name, 'ru')) : all.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     // Серии ужинов считаем один раз за отрисовку, а не для каждой строки
     const runs = new Map(); const days = ui.food.menu.days || {};
     for (const k of Object.keys(days).map(Number)) { const run = dinnerRun(days, k); if (run?.id) runs.set(run.id, Math.max(runs.get(run.id) || 0, run.to - run.from + 1)); }
     const row = (r) => {
       const len = r.slot === 'dinner' ? runs.get(r.id) || 0 : 0;
       const warn = len > 1 && r.keepDays && len > r.keepDays ? `<div class="warn-text">Варим на ${len} дн., хранится ${r.keepDays}</div>` : '';
-      return `<div class="food-row ${r.hidden ? 'dim' : ''}" data-food="edit-recipe" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${esc(r.name)}</div><div class="muted">≈ ${money(r.dayKop)} в день · ${(r.ingredients || []).length} продуктов${r.hidden ? ' · скрыт' : ''}${r.treat ? ' · праздничное' : ''}</div>${warn}</div><span class="chev">›</span></div>`;
+      return `<div class="food-row ${r.hidden ? 'dim' : ''}" data-food="edit-recipe" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${esc(r.name)}</div><div class="muted">${missingOf(r).length ? `<span class="warn-text">нужна цена: ${esc(missingOf(r).slice(0, 2).join(', '))}${missingOf(r).length > 2 ? ' и ещё ' + (missingOf(r).length - 2) : ''}</span>` : `≈ ${money(r.dayKop)} в день`} · ${(r.ingredients || []).length} продуктов${r.hidden ? ' · скрыт' : ''}${r.treat ? ' · праздничное' : ''}</div>${warn}</div><span class="chev">›</span></div>`;
     };
     // Каждая группа — раскрывающийся блок. Что раскрыто, запоминаем (ui.open); при поиске раскрываем всё.
     const group = (slot, title) => {
@@ -238,7 +257,7 @@ export function createFoodUI(ctx) {
       return rs.length ? `<details class="card fold" data-fold="${slot}" ${ui.open[slot] || q ? 'open' : ''}><summary data-food="fold">${title} <span class="muted">· ${rs.length}</span></summary><div class="list">${rs.map(row).join('')}</div></details>` : '';
     };
     if (!Object.keys(recipes).length) return starterCard('Рецептов пока нет');
-    return all.length ? group('dinner', 'Ужины') + group('breakfast', 'Завтраки') : noResults();
+    return all.length ? group('breakfast', 'Завтраки') + group('lunch', 'Обеды') + group('dinner', 'Ужины') : noResults();
   }
   const noResults = () => `<div class="card empty"><b>Ничего не найдено</b><p class="muted">Попробуйте другое слово.</p><button class="secondary" data-food="clear-q">Сбросить поиск</button></div>`;
   function catalogView() {
@@ -336,13 +355,13 @@ export function createFoodUI(ctx) {
   function openRecipe(id) {
     const r = id ? ui.food.recipes[id] : null;
     sheet = { type: 'recipe', id, draft: r
-      ? { name: r.name, slot: r.slot || (r.type === 'day' ? 'breakfast' : 'dinner'), keepDays: String(r.keepDays ?? ''), note: r.note || '', ingredients: (r.ingredients || []).map((i) => ({ productId: i.productId, amount: String(i.amount) })) }
-      : { name: '', slot: 'dinner', keepDays: '3', note: '', ingredients: [{ productId: '', amount: '' }] } };
+      ? { name: r.name, slot: r.slot || (r.type === 'day' ? 'breakfast' : 'dinner'), keepDays: String(r.keepDays ?? ''), note: r.note || '', howto: howtoOf(id, r), ingredients: (r.ingredients || []).map((i) => ({ productId: i.productId, amount: String(i.amount) })) }
+      : { name: '', slot: 'dinner', keepDays: '3', note: '', howto: '', ingredients: [{ productId: '', amount: '' }] } };
     showSheet();
   }
   function readRecipe() {
     const d = sheet.draft;
-    d.name = val('f-name', d.name); d.slot = val('f-slot', d.slot); d.keepDays = val('f-keep', d.keepDays); d.note = val('f-note', d.note);
+    d.name = val('f-name', d.name); d.slot = val('f-slot', d.slot); d.keepDays = val('f-keep', d.keepDays); d.note = val('f-note', d.note); d.howto = val('f-howto', d.howto);
     d.ingredients = [...sheetEl.querySelectorAll('.ing')].map((row) => ({ productId: row.querySelector('[data-ing=p]').value, amount: row.querySelector('[data-ing=a]').value }));
   }
   function recipeSheet() {
@@ -357,11 +376,12 @@ export function createFoodUI(ctx) {
     }).join('');
     return `<h2>${sheet.id ? 'Рецепт' : 'Новый рецепт'}</h2>
       <label class="field">Название<input id="f-name" value="${esc(d.name)}" maxlength="80"></label>
-      <div class="row2"><label class="field">Когда едим<select id="f-slot"><option value="breakfast" ${d.slot === 'breakfast' ? 'selected' : ''}>Завтрак</option><option value="dinner" ${d.slot === 'dinner' ? 'selected' : ''}>Ужин</option></select></label>
+      <div class="row2"><label class="field">Когда едим<select id="f-slot"><option value="breakfast" ${d.slot === 'breakfast' ? 'selected' : ''}>Завтрак</option><option value="lunch" ${d.slot === 'lunch' ? 'selected' : ''}>Обед</option><option value="dinner" ${d.slot === 'dinner' ? 'selected' : ''}>Ужин</option></select></label>
         <label class="field">Сколько дней хранится<input id="f-keep" inputmode="numeric" value="${esc(d.keepDays)}"></label></div>
-      <div class="muted">${d.slot === 'dinner' ? 'Ужин: количества указываются на ВСЮ готовку (суп на несколько дней).' : 'Завтрак: количества на один день, на двоих.'} В граммах, мл или штуках.</div>
+      <div class="muted">${d.slot === 'dinner' ? 'Ужин: количества указываются на ВСЮ готовку (суп на несколько дней).' : (d.slot === 'lunch' ? 'Обед' : 'Завтрак') + ': количества на один день, на двоих.'} В граммах, мл или штуках.</div>
       <h3 class="aisle">Ингредиенты</h3>${rows}
       <button type="button" class="secondary wide" data-sheet="add-ing">Добавить продукт</button>
+      <details class="howto"${d.howto ? '' : ' open'}><summary>Как готовить</summary><label class="field"><textarea id="f-howto" rows="7" placeholder="1) … 2) … 3) …">${esc(d.howto)}</textarea></label></details>
       <label class="field">Заметка (необязательно)<input id="f-note" value="${esc(d.note)}"></label>
       ${errLine}
       <div class="row sticky-actions"><button type="button" class="secondary" data-sheet="cancel">Отмена</button><button type="button" data-sheet="save-recipe">Сохранить</button></div>
@@ -383,7 +403,7 @@ export function createFoodUI(ctx) {
     if (!Number.isInteger(keepDays) || keepDays < 0) return showErr('«Сколько дней хранится» — целое число');
     const id = sheet.id || `r-${Date.now().toString(36)}`;
     const existing = ui.food.recipes[id] || {};
-    await store.patchMeta('recipes', { items: { [id]: { ...existing, name, slot: d.slot, type: d.slot === 'dinner' ? 'cook' : 'day', keepDays, note: d.note.trim(), ingredients, hidden: !!existing.hidden } } });
+    await store.patchMeta('recipes', { items: { [id]: { ...existing, name, slot: d.slot, type: d.slot === 'dinner' ? 'cook' : 'day', keepDays, note: d.note.trim(), howto: d.howto.trim(), ingredients, hidden: !!existing.hidden } } });
     closeSheet();
   }
 
@@ -409,16 +429,17 @@ export function createFoodUI(ctx) {
       return missing;
     };
     const slotOf = (r) => r.slot || (r.type === 'day' ? 'breakfast' : 'dinner');
+    const noPrice = (r) => missingOf(r).length > 0;
     const options = Object.entries(ui.food.recipes).map(([id, r]) => ({ id, ...r })).filter((r) => slotOf(r) === sheet.slot && !r.hidden && r.id !== currentId)
       .map((r) => ({ ...r, dayKop: recipeDayKop(r, ui.food.products) }))
-      .sort((a, b) => (a.dayKop - b.dayKop) || a.name.localeCompare(b.name, 'ru')); // сначала дешёвые
+      .sort((a, b) => (Number(noPrice(a)) - Number(noPrice(b))) || (a.dayKop - b.dayKop) || a.name.localeCompare(b.name, 'ru')); // сначала дешёвые, блюда без цены в конце
     const rows = options.map((r) => {
-      const miss = check(r);
-      return `<button type="button" class="pick" data-sheet="pick" data-id="${esc(r.id)}"><span class="pick-head"><b>${esc(r.name)}</b><span class="pick-price">≈ ${money(r.dayKop)}</span></span><span class="${miss.length ? 'warn-text' : 'ok-text'}">${miss.length ? 'Докупить: ' + esc(miss.join(', ')) : '✓ Продуктов хватит'}</span></button>`;
+      const miss = check(r); const np = missingOf(r);
+      return `<button type="button" class="pick" data-sheet="pick" data-id="${esc(r.id)}"><span class="pick-head"><b>${esc(r.name)}</b><span class="pick-price">${np.length ? 'нет цены' : '≈ ' + money(r.dayKop) + ' в день'}</span></span><span class="${miss.length ? 'warn-text' : 'ok-text'}">${miss.length ? 'Докупить: ' + esc(miss.join(', ')) : '✓ Продуктов хватит'}</span></button>`;
     }).join('');
     const run = sheet.run;
     const span = run && run.to > run.from ? `Замена касается всех ${run.to - run.from + 1} дней этого ужина (с ${run.from} по ${run.to}).` : '';
-    return `<h2>Чем заменить ${{'Завтрак':'завтрак','Ужин':'ужин'}[SLOT_NAMES[sheet.slot]] || SLOT_NAMES[sheet.slot].toLowerCase()}?</h2>${span ? `<p class="muted">${span}</p>` : ''}
+    return `<h2>Чем заменить ${SLOT_NAMES[sheet.slot].toLowerCase()}?</h2>${span ? `<p class="muted">${span}</p>` : ''}
       <div class="picklist">${rows || '<p class="muted">Других рецептов нет. Добавьте их во вкладке «Мои блюда».</p>'}</div>
       <div class="row sticky-actions"><button type="button" class="secondary" data-sheet="cancel">Отмена</button></div>`;
   }
@@ -567,7 +588,12 @@ export function createFoodUI(ctx) {
   async function startStarter() {
     if (!confirm('Загрузить готовый набор: каталог, рецепты и меню на 30 дней? День 1 — сегодня. Всё, что у вас уже есть, останется как есть.')) return;
     try {
+      // Новый месяц: то, что осталось от прошлых покупок, считаем «уже есть дома» и не покупаем снова
+      const newId = menuDocId(today());
+      const leftover = ui.loaded && ui.menuId && ui.menuId !== newId && ui.food.menu.startDate ? leftoverStock(derived().lines) : {};
+      const isNew = !(await store.getMeta(newId)).startDate;
       const added = await loadStarterSet(store, today());
+      if (isNew && Object.keys(leftover).length) await store.patchMeta(newId, { stock: leftover, shopping: Object.fromEntries(Object.keys(leftover).map((k) => [k, { qty: null }])) }); // готовое количество в стартовом списке сбрасываем: считается заново с учётом остатка
       if (!added.products && !added.recipes && !added.days) alert('Всё уже загружено, ничего не добавлено.');
     } catch (e) { alert('Нет связи, не получилось загрузить. Попробуйте ещё раз.'); }
   }
@@ -636,7 +662,7 @@ export function createFoodUI(ctx) {
     const from = Math.max(1, (eatenToday.breakfast || eatenToday.dinner) ? n + 1 : n);
     if (from > 30) { alert('Меню почти закончилось, менять уже нечего.'); return; }
     const count = 30 - from + 1;
-    const built = buildCheapMenu(recipes, products, { days: count });
+    const built = buildCheapMenu(recipes, products, { days: count, stock: menu.stock || {} }); // остатки с прошлого месяца считаются бесплатными
     let was = 0; for (let k = from; k <= 30; k++) was += ['breakfast', 'dinner'].reduce((sum, sl) => sum + (recipes[days[String(k)]?.[sl]] ? recipeDayKop(recipes[days[String(k)][sl]], products) : 0), 0);
     was = Math.round(was / count);
     if (!confirm(`Заменить меню с ${from}-го по 30-й день на самое дешёвое?\nБыло ≈ ${money(was).replace(/&nbsp;/g, ' ')} в день, станет ≈ ${money(built.avgDayKop).replace(/&nbsp;/g, ' ')} в день.\nПрошедшие дни и отметки «Съели» не изменятся.`)) return;

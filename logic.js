@@ -205,11 +205,12 @@ export function lineKop(item) {
 
 // Примерная цена рецепта в копейках: считаем по доле упаковки (без округления до целых упаковок), с отходами.
 // products — каталог { id: { kind, price, packSize, waste } }. Продукт без цены или без размера упаковки пропускаем.
-export function recipeCostKop(recipe, products) {
+// stock — что уже есть дома ({ id: количество }): эта часть блюда ничего не стоит.
+export function recipeCostKop(recipe, products, stock = {}) {
   let sum = 0;
   for (const ing of recipe?.ingredients || []) {
     const p = products?.[ing.productId]; if (!p) continue;
-    const gross = grossNeed(ing.amount, p.waste || 0);
+    const gross = Math.max(0, grossNeed(ing.amount, p.waste || 0) - (stock[ing.productId] || 0));
     if (p.kind === 'weight') sum += (p.price * gross) / 1000;
     else if (p.kind === 'piece') sum += p.price * gross;
     else if (p.packSize > 0) sum += (p.price * gross) / p.packSize;
@@ -217,9 +218,19 @@ export function recipeCostKop(recipe, products) {
   return Math.round(sum);
 }
 // Цена на один день: завтрак считается на день, а готовка на несколько дней делится на число дней хранения.
-export function recipeDayKop(recipe, products) {
-  const total = recipeCostKop(recipe, products);
+export function recipeDayKop(recipe, products, stock = {}) {
+  const total = recipeCostKop(recipe, products, stock);
   return recipe?.type === 'cook' ? Math.round(total / Math.max(1, recipe.keepDays || 1)) : total;
+}
+
+// Продукты блюда, на которые ещё не введена цена (цена 0 или нет размера упаковки): ['Лук репчатый', ...].
+export function recipeMissing(recipe, products) {
+  const out = [];
+  for (const ing of recipe?.ingredients || []) {
+    const p = products?.[ing.productId];
+    if (p && (!(p.price > 0) || (p.kind === 'pack' && !(p.packSize > 0))) && !out.includes(p.name)) out.push(p.name);
+  }
+  return out;
 }
 
 // Главный продукт блюда: тот, которого по весу больше всего (чтобы не ставить рядом два блюда на одной основе).
@@ -233,11 +244,11 @@ function mainProduct(recipe) {
 // recipes и products — как в хранилище. Блюда с флагом treat (праздничные) и hidden не берём.
 // Возвращает { days: { '1': { breakfast, dinner } }, avgDayKop } (цены — приблизительные, в копейках за день).
 // Ничего случайного: один и тот же набор рецептов всегда даёт одно и то же меню (так проще проверять).
-export function buildCheapMenu(recipes, products, { days = 30, dinnerPool = 12, breakfastPool = 14, maxRun = 4 } = {}) {
+export function buildCheapMenu(recipes, products, { days = 30, dinnerPool = 12, breakfastPool = 14, maxRun = 4, stock = {} } = {}) {
   const priced = (slot) => Object.entries(recipes || {})
-    .filter(([, r]) => (r.slot || (r.type === 'day' ? 'breakfast' : 'dinner')) === slot && !r.hidden && !r.treat && (r.ingredients || []).length)
-    .map(([id, r]) => ({ id, r, kop: recipeDayKop(r, products), main: mainProduct(r) }))
-    .filter((x) => x.kop > 0)
+    .filter(([, r]) => (r.slot || (r.type === 'day' ? 'breakfast' : 'dinner')) === slot && !r.hidden && !r.treat && (r.ingredients || []).length && !recipeMissing(r, products).length) // блюда без цены на продукты не берём
+    .map(([id, r]) => ({ id, r, kop: recipeDayKop(r, products, stock), main: mainProduct(r) }))
+    .filter((x) => x.kop >= 0)
     .sort((a, b) => a.kop - b.kop || a.id.localeCompare(b.id));
   // Ставит блюда по очереди, пропуская те, у которых та же основа, что у предыдущего
   const order = (pool) => {
@@ -304,7 +315,7 @@ export function perDayKop(totalKop, days) {
 export function menuUsage(days, recipes) {
   const used = {};
   const numbers = Object.keys(days).map(Number).sort((a, b) => a - b);
-  for (const slot of ['breakfast', 'dinner']) {
+  for (const slot of ['breakfast', 'lunch', 'dinner']) {
     let prev = null; // что было накануне в этом приёме пищи
     for (const n of numbers) {
       const id = days[String(n)]?.[slot];
@@ -344,27 +355,30 @@ export function dinnerRun(days, n) {
 //   shopping['p-peas']  = { checked, boughtQty, boughtKop, factKop } — куплено (цена и количество «замораживаются»)
 //   shopping['x-abc']   = { name, planKop, checked, factKop, removed } — позиция вне каталога (вводится вручную)
 // Возвращает список строк. Купленное хранит цену чека и не пересчитывается при смене цен.
-export function buildShoppingList(days, recipes, products, shopping = {}) {
+//   stock = { 'p-rice': 300 } — что осталось с прошлого месяца (г / мл / шт): это вычитается из того, что надо купить.
+export function buildShoppingList(days, recipes, products, shopping = {}, stock = {}) {
   const used = menuUsage(days, recipes);
   const ids = new Set(Object.keys(used));
   // продукты из каталога, добавленные в список вручную или уже купленные
   for (const [key, m] of Object.entries(shopping)) if (products[key] && (m.qty > 0 || m.checked)) ids.add(key);
+  for (const [key, v] of Object.entries(stock)) if (products[key] && v > 0 && used[key]) ids.add(key);
   const lines = [];
   for (const id of ids) {
     const p = products[id];
     if (!p) continue; // продукта нет в каталоге
     const m = shopping[id] || {};
     const need = grossNeed(used[id] || 0, p.waste || 0); // сколько нужно с учётом отходов
-    const auto = p.kind === 'pack' ? packsNeeded(need, p.packSize) : need; // что посоветует программа
+    const have = stock[id] > 0 ? stock[id] : 0; // уже есть дома с прошлого месяца
+    const auto = p.kind === 'pack' ? packsNeeded(need, p.packSize, have) : Math.max(0, need - have); // что посоветует программа
     const checked = !!m.checked;
     const qty = checked && m.boughtQty != null ? m.boughtQty : (m.qty ?? auto);
     const nowKop = lineKop({ kind: p.kind, price: p.price, qty });
     const planKop = checked && m.boughtKop != null ? m.boughtKop : nowKop;
     const bought = p.kind === 'pack' ? qty * p.packSize : qty; // сколько всего принесём (г / мл / шт)
-    const left = bought - need;
+    const left = have + bought - need;
     lines.push({
       key: id, name: p.name, store: p.store || 'sheriff', aisle: p.aisle || 'другое', kind: p.kind, unit: p.unit, packSize: p.packSize || 0,
-      qty, auto, need, bought, left, state: stockState(left, bought), planKop,
+      qty, auto, need, bought, have, left, state: stockState(left, have + bought), planKop,
       factKop: checked ? (m.factKop ?? planKop) : null, checked, outside: false,
       // «Изменилось после покупки»: цену в каталоге поменяли, либо меню/рецепт теперь требует другого количества
       // (если количество правили вручную, не считаем: это выбор человека)
@@ -476,4 +490,12 @@ export function insightLines(a, fmt, name) {
   if (a.top.length) L.push(`Больше всего уходит на: ${a.top.map((c) => `${c.category} (${Math.round(c.share * 100)}%)`).join(', ')}.`);
   if (a.saving > 0) L.push(`Отложено ${fmt(a.saving)} — это ${a.savingRate < 0.01 ? 'меньше 1' : Math.round(a.savingRate * 100)}% дохода.`);
   return L;
+}
+
+// Что останется дома после месяца: по купленным (отмеченным) позициям каталога. Нужно, чтобы в новом месяце не покупать это снова.
+// Возвращает { 'p-rice': 300, ... } (г / мл / шт).
+export function leftoverStock(lines) {
+  const out = {};
+  for (const l of lines) if (!l.outside && l.checked && l.left > 0) out[l.key] = l.left;
+  return out;
 }

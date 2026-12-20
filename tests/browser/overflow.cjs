@@ -81,7 +81,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   const screens = [['home', 'Главная'], ['budget', 'Бюджет'], ['savings', 'Копилка'], ['settings', 'Настройки']];
   for (const width of [320, 360, 390]) {
     await p.setViewportSize({ width, height: 800 });
-    for (const design of ['matcha', 'graphite', 'sakura']) {
+    for (const design of ['matcha', 'graphite', 'sakura', 'winter']) {
       await p.evaluate((d) => { localStorage.setItem('design', d); document.documentElement.dataset.design = d; }, design);
       for (const [tab, name] of screens) {
         await p.click(`[data-tab=${tab}]`); await p.waitForTimeout(80);
@@ -106,7 +106,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.reload(); await p.waitForSelector('.hero');
   for (const width of [320, 360, 390]) {
     await p.setViewportSize({ width, height: 800 });
-    for (const design of ['matcha', 'graphite', 'sakura']) {
+    for (const design of ['matcha', 'graphite', 'sakura', 'winter']) {
       await p.evaluate((d) => { localStorage.setItem('design', d); document.documentElement.dataset.design = d; }, design);
       await p.click('[data-tab=budget]'); await p.click('[data-bview=dyn]');
       for (const n of [3, 6, 12]) {

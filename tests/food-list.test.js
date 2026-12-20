@@ -201,3 +201,33 @@ test('buildCheapMenu: пустые рецепты не ломают сборку
   const s = starterSet();
   assert.deepEqual(buildCheapMenu(s.recipes, s.products), buildCheapMenu(s.recipes, s.products));
 });
+
+test('остатки прошлого месяца вычитаются из покупок и показываются как «есть дома»', async () => {
+  const { buildShoppingList, leftoverStock } = await import('../logic.js');
+  const products = { 'p-rice': { name: 'Рис', kind: 'pack', unit: 'g', packSize: 800, price: 500, store: 'sheriff', aisle: 'крупы' } };
+  const recipes = { r: { id: 'r', type: 'day', ingredients: [{ productId: 'p-rice', amount: 1000 }] } };
+  const days = { 1: { dinner: 'r' } };
+  const before = buildShoppingList(days, recipes, products, { 'p-rice': { checked: true, boughtQty: 2, boughtKop: 1000, factKop: 1000 } });
+  assert.equal(before[0].left, 600);
+  assert.deepEqual(leftoverStock(before), { 'p-rice': 600 }); // 2 × 800 − 1000 = 600
+  const next = buildShoppingList(days, recipes, products, {}, { 'p-rice': 600 });
+  assert.equal(next[0].have, 600);
+  assert.equal(next[0].qty, 1); // нужно 1000, дома 600 → докупить 400 → 1 пачка
+  assert.equal(next[0].left, 600 + 800 - 1000);
+});
+
+test('рецепты без цены: список «чего нет», в дешёвое меню не попадают; остатки удешевляют блюдо', async () => {
+  const { recipeMissing, recipeCostKop, buildCheapMenu } = await import('../logic.js');
+  const products = {
+    'p-a': { name: 'А', kind: 'weight', price: 1000, packSize: 0, unit: 'g', aisle: 'мясное' },
+    'n-b': { name: 'Б', kind: 'weight', price: 0, packSize: 0, unit: 'g', aisle: 'овощи' },
+  };
+  const ok = { slot: 'dinner', type: 'cook', keepDays: 3, ingredients: [{ productId: 'p-a', amount: 1000 }] };
+  const bad = { slot: 'dinner', type: 'cook', keepDays: 3, ingredients: [{ productId: 'p-a', amount: 100 }, { productId: 'n-b', amount: 300 }] };
+  assert.deepEqual(recipeMissing(bad, products), ['Б']);
+  assert.deepEqual(recipeMissing(ok, products), []);
+  assert.equal(recipeCostKop(ok, products), 1000);
+  assert.equal(recipeCostKop(ok, products, { 'p-a': 400 }), 600); // 400 г уже дома
+  const m = buildCheapMenu({ ok, bad }, products, { days: 3 });
+  assert.ok(Object.values(m.days).every((d) => d.dinner === 'ok'), 'блюдо без цены не берётся');
+});
