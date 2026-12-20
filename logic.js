@@ -315,7 +315,7 @@ export function perDayKop(totalKop, days) {
 export function menuUsage(days, recipes) {
   const used = {};
   const numbers = Object.keys(days).map(Number).sort((a, b) => a - b);
-  for (const slot of ['breakfast', 'lunch', 'dinner']) {
+  for (const slot of ['breakfast', 'lunch', 'salad', 'dinner']) {
     let prev = null; // что было накануне в этом приёме пищи
     for (const n of numbers) {
       const id = days[String(n)]?.[slot];
@@ -498,4 +498,49 @@ export function leftoverStock(lines) {
   const out = {};
   for (const l of lines) if (!l.outside && l.checked && l.left > 0) out[l.key] = l.left;
   return out;
+}
+
+// ---------- Меню «как мы привыкли»: бутерброды на завтрак, на обед и ужин разные блюда, к ним салат ----------
+// Суп это или «сухое» блюдо (каша, плов, макароны, жаркое). Определяем по названию.
+export function dishKind(recipe) {
+  return /суп|борщ|щи\b/i.test(recipe?.name || '') ? 'soup' : 'dry';
+}
+
+// Завтрак: бутерброды по кругу (чаще Янтарь и колбаса, икра раз в неделю).
+// Обед и ужин: блоки по 2–3 дня; если на обед суп, то на ужин «сухое», и наоборот. Салат меняется раз в два дня.
+// Блюда с ценой ставим первыми, но без цены тоже берём: цену человек введёт сам. Ничего случайного.
+export function buildHabitMenu(recipes, products, { days = 30, stock = {} } = {}) {
+  const list = (slot) => Object.entries(recipes || {})
+    .filter(([, r]) => (r.slot || (r.type === 'day' ? 'breakfast' : 'dinner')) === slot && !r.hidden && !r.treat && (r.ingredients || []).length)
+    .map(([id, r]) => ({ id, r, kind: dishKind(r), miss: recipeMissing(r, products).length > 0, kop: recipeDayKop(r, products, stock) }))
+    .sort((a, b) => Number(a.miss) - Number(b.miss) || a.kop - b.kop || a.id.localeCompare(b.id));
+  const sandwiches = ['b-sw-yantar', 'b-sw-venger', 'b-sw-nevskaya', 'b-sw-yantar', 'b-sw-caviar', 'b-sw-venger', 'b-sw-nevskaya'].filter((id) => recipes?.[id] && !recipes[id].hidden);
+  const bAll = list('breakfast').map((x) => x.id);
+  const breakfasts = sandwiches.length ? sandwiches : bAll.slice(0, 7);
+  const lunch = { soup: list('lunch').filter((x) => x.kind === 'soup'), dry: list('lunch').filter((x) => x.kind === 'dry') };
+  const dinner = { soup: list('dinner').filter((x) => x.kind === 'soup'), dry: list('dinner').filter((x) => x.kind === 'dry') };
+  const salads = list('salad');
+  const used = { 'lunch.soup': 0, 'lunch.dry': 0, 'dinner.soup': 0, 'dinner.dry': 0 };
+  const take = (slot, kind) => { // следующее блюдо этого вида (по кругу); если такого вида нет, берём другой
+    const pool = (slot === 'lunch' ? lunch : dinner)[kind].length ? (slot === 'lunch' ? lunch : dinner)[kind] : (slot === 'lunch' ? lunch : dinner)[kind === 'soup' ? 'dry' : 'soup'];
+    if (!pool.length) return null;
+    const key = `${slot}.${kind}`; const pick = pool[used[key] % pool.length]; used[key]++;
+    return pick;
+  };
+  const plan = {}; for (let n = 1; n <= days; n++) plan[String(n)] = {};
+  let n = 1; let block = 0;
+  while (n <= days) {
+    const lunchKind = block % 2 === 0 ? 'soup' : 'dry';
+    const d = take('dinner', lunchKind === 'soup' ? 'dry' : 'soup'); const l = take('lunch', lunchKind);
+    const len = Math.max(2, Math.min(3, d?.r.keepDays || 3));
+    for (let k = n; k < n + len && k <= days; k++) { if (d) plan[String(k)].dinner = d.id; if (l) plan[String(k)].lunch = l.id; }
+    n += len; block++;
+  }
+  for (let k = 1; k <= days; k++) {
+    if (breakfasts.length) plan[String(k)].breakfast = breakfasts[(k - 1) % breakfasts.length];
+    if (salads.length) plan[String(k)].salad = salads[Math.floor((k - 1) / 2) % salads.length].id;
+  }
+  let sum = 0;
+  for (const d of Object.values(plan)) for (const id of Object.values(d)) sum += recipeDayKop(recipes[id], products, stock);
+  return { days: plan, avgDayKop: Math.round(sum / Math.max(1, days)) };
 }

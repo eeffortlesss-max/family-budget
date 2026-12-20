@@ -231,3 +231,16 @@ test('рецепты без цены: список «чего нет», в де�
   const m = buildCheapMenu({ ok, bad }, products, { days: 3 });
   assert.ok(Object.values(m.days).every((d) => d.dinner === 'ok'), 'блюдо без цены не берётся');
 });
+
+test('меню «как привыкли»: бутерброды, суп и «сухое» по очереди, салат каждый день', async () => {
+  const { buildHabitMenu, dishKind } = await import('../logic.js');
+  const set = starterSet();
+  const m = buildHabitMenu(set.recipes, set.products, { days: 30 });
+  assert.equal(Object.keys(m.days).length, 30);
+  for (const [n, d] of Object.entries(m.days)) {
+    assert.ok(d.breakfast.startsWith('b-sw-'), `день ${n}: завтрак — бутерброды`);
+    assert.ok(d.lunch && d.dinner && d.salad, `день ${n}: есть обед, ужин и салат`);
+    assert.notEqual(dishKind(set.recipes[d.lunch]), dishKind(set.recipes[d.dinner]), `день ${n}: суп и «сухое» по очереди`);
+  }
+  assert.ok(Object.values(m.days).some((d) => d.breakfast === 'b-sw-caviar'), 'икра тоже бывает');
+});

@@ -149,7 +149,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.click('[data-food=cat][data-v=recipes]');
   ok((await p.$$('details.fold[open]')).length === 0, 'блоки «Ужины» и «Завтраки» свёрнуты');
   ok((await p.$$('details.fold')).length === 3, 'три раскрывающихся блока (завтраки, обеды, ужины)');
-  ok((await p.$$('[data-food=edit-recipe]')).length === 113, 'в каталоге 113 рецептов');
+  ok((await p.$$('[data-food=edit-recipe]')).length === 111, 'в каталоге 111 рецептов (салаты на отдельной вкладке)');
   await p.click('details.fold[data-fold=dinner] > summary');
   await p.waitForTimeout(100);
   await p.click('[data-food=edit-recipe][data-id=d-pasta]');

@@ -37,6 +37,13 @@ const ok = (c, m) => { if (!c) { failed++; console.log('  ✗ ПРОВАЛ:', m)
   await p.click('.pick'); await p.waitForFunction(() => !document.getElementById('food-dialog').open);
   ok(!/Обед[\s\S]{0,40}Не выбрано/.test(await p.innerText('main')), 'обед выбран');
 
+  console.log('Меню под привычки и салаты');
+  await p.click('[data-food=month]'); await p.click('[data-food=habit]'); await p.waitForFunction(() => /Хлеб с/.test(document.querySelector('.card.meal').innerText));
+  const t = await p.innerText('main');
+  ok(/Салат/.test(t) && /Хлеб с/.test(t), 'после сборки на экране есть салат и бутерброды');
+  await p.click('[data-food=seg][data-v=catalog]'); await p.click('[data-food=cat][data-v=salads]');
+  ok((await p.$$('[data-food=edit-recipe]')).length === 10, 'на вкладке «Салаты» 10 салатов');
+  await p.click('[data-food=cat][data-v=products]');
   console.log('Продукты без цены');
   await p.click('[data-food=seg][data-v=catalog]');
   ok(/без цены · 21/i.test(await p.innerText('main')), 'внизу список «Без цены · 21»');

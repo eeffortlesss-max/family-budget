@@ -180,8 +180,8 @@ const RECIPES = {
   ...MORE_RECIPES, // ещё обеды, ужины и завтраки с описанием «как готовить»
 };
 
-// Приём пищи у каждого рецепта: по номеру (b- завтрак, l- обед, d- ужин)
-for (const [id, r] of Object.entries(RECIPES)) r.slot = id.startsWith('b-') ? 'breakfast' : id.startsWith('l-') ? 'lunch' : 'dinner';
+// Приём пищи у каждого рецепта: по номеру (b- завтрак, l- обед, s- салат, d- ужин)
+for (const [id, r] of Object.entries(RECIPES)) r.slot = id.startsWith('b-') ? 'breakfast' : id.startsWith('l-') ? 'lunch' : id.startsWith('s-') ? 'salad' : 'dinner';
 
 // Количества из списка покупок пользователя, которые отличаются от «самого экономного» расчёта:
 // молоко 7 пачек, яйца 50 шт, сметана 2 пачки, курица 3 кг. Остальное программа считает сама.
