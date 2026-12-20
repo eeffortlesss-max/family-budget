@@ -99,6 +99,7 @@ export async function start(store) {
     receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
     dollar: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
     euro: '<circle cx="12" cy="12" r="10"/><path d="M15.5 8.5a5 5 0 1 0 0 7"/><path d="M7 11h6M7 13.5h6"/>',
+    bulb: '<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V18h6v-1.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/>',
     fuel: '<line x1="3" x2="15" y1="22" y2="22"/><line x1="4" x2="14" y1="9" y2="9"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/>',
     sprout: '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>',
   };
@@ -107,7 +108,7 @@ export async function start(store) {
   // Иконка по названию категории. Порядок важен: сначала самые точные («учёба» -> учебник, «Мия (кошка)» -> кошка).
   const ICONS = [
     [/мия|кошк|котик|питомец/i, 'cat', 30], [/учеб|учён|универ|школ|курс|репетитор/i, 'book', 270],
-    [/микроволн|рассроч|техник|телевиз|холодил/i, 'microwave', 210], [/аренд|квартир|коммун|жиль|ипотек|\bдом\b/i, 'home', 250],
+    [/микроволн|рассроч|техник|телевиз|холодил/i, 'microwave', 210], [/коммун|свет|электр|газ\b|водоснаб/i, 'bulb', 50], [/аренд|квартир|жиль|ипотек|\bдом\b/i, 'home', 250],
     [/связ|интернет|телефон|мобильн/i, 'phone', 190], [/продукт|еда|магазин|супермаркет/i, 'cart', 145],
     [/бензин|топлив|заправ/i, 'fuel', 25], [/транспорт|авто|машин|такси|проезд/i, 'bus', 215],
     [/здоров|аптек|врач|медиц|лекарств/i, 'pulse', 355], [/одежд|обув/i, 'shirt', 285],
@@ -202,6 +203,16 @@ export async function start(store) {
     // Один раз переводим старые настройки на новый список категорий, обязательные траты и курс
     if (!state.settings.v2) {
       state.settings = { ...state.settings, categories: [...DEFAULT_SETTINGS.categories], mandatory: { ...DEFAULT_SETTINGS.mandatory, ...(state.settings.mandatory || {}) }, rates: { ...DEFAULT_SETTINGS.rates, ...(state.settings.rates || {}) }, v2: true };
+      await store.saveSettings(state.settings);
+    }
+    // Один раз добавляем «коммуналку» в список (она меняется каждый месяц, поэтому не «обязательный платёж» с фиксированной суммой)
+    if (!state.settings.utilities) {
+      const cats = state.settings.categories || [];
+      if (!cats.some((c) => /коммун/i.test(c))) {
+        const i = cats.indexOf('оплата связи');
+        cats.splice(i >= 0 ? i + 1 : 0, 0, 'коммуналка');
+      }
+      state.settings = { ...state.settings, categories: [...cats], utilities: true };
       await store.saveSettings(state.settings);
     }
     if (state.tab === 'food') await food.load(); // данные «Продуктов» читаем, только когда вкладка открыта
