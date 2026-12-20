@@ -71,19 +71,19 @@ export function createFoodUI(ctx) {
 
   // ---------- Экран ----------
   function render() {
-    const head = '<header class="top"><h1>Продукты</h1><p class="hello">Меню, покупки и каталог</p></header>';
+    const head = '<header class="top"><h1>Продукты</h1><p class="hello">Что едим сегодня и что купить</p></header>';
     if (!ui.loaded) return `${head}<div class="empty muted">Загрузка…</div>`;
     if (ui.error) return `${head}<div class="card"><p>Не получилось загрузить данные. Проверьте интернет и повторите.</p><button data-food="retry">Повторить</button></div>`;
     const seg = (v, text) => `<button class="${ui.seg === v ? 'on' : ''}" data-food="seg" data-v="${v}">${text}</button>`;
-    const bar = `<div class="segbar">${seg('today', 'Сегодня')}${seg('shop', 'Покупки')}${seg('catalog', 'Каталог')}</div>`;
+    const bar = `<div class="segbar">${seg('today', 'Сегодня')}${seg('shop', 'Купить')}${seg('catalog', 'Мои блюда')}</div>`;
     const body = ui.seg === 'today' ? todayView() : ui.seg === 'shop' ? shopView() : catalogView();
     return head + bar + body;
   }
 
   // Пока меню нет: предлагаем загрузить готовый набор
   const starterCard = (text) => `<div class="card empty"><b>${text}</b>
-    <p class="muted">Готовый набор: каталог продуктов, рецепты и меню на 30 дней. День 1 — сегодня. Всё, что у вас уже есть, останется как есть.</p>
-    <button data-food="starter">Начать с готового набора</button></div>`;
+    <p class="muted">Загрузим готовое меню на 30 дней, продукты и рецепты. День 1 — сегодня. Потом всё можно менять. Всё, что у вас уже есть, останется как есть.</p>
+    <button data-food="starter">Загрузить готовое меню</button></div>`;
 
   // ----- «Сегодня» -----
   function todayView() {
@@ -119,7 +119,7 @@ export function createFoodUI(ctx) {
       <div class="bar"><i style="width:${Math.round((n / 30) * 100)}%"></i></div>
       <div class="muted">Закупка на месяц по плану: ${money(tot.plan)}</div><div class="muted">≈ ${money(tot.perDay)} в день</div></div>
       ${meal('breakfast')}${meal('dinner')}${takeOutCard(n, day, days)}
-      <button class="secondary wide" data-food="month">${ui.showMonth ? 'Скрыть месяц' : 'Показать весь месяц'}</button>${ui.showMonth ? `<button class="secondary wide" data-food="cheap">Собрать самое дешёвое меню</button>${monthView(days, n, menu.eaten || {})}` : ''}`;
+      <button class="secondary wide" data-food="month">${ui.showMonth ? 'Скрыть месяц' : 'Меню на 30 дней'}</button>${ui.showMonth ? `<button class="secondary wide" data-food="cheap">Собрать самое дешёвое меню</button>${monthView(days, n, menu.eaten || {})}` : ''}`;
   }
   // «Что достать»: продукты на сегодня. Ужин, приготовленный раньше, повторно не достаём.
   function takeOutCard(n, day, days) {
@@ -160,14 +160,15 @@ export function createFoodUI(ctx) {
     // «Расход в день»: если есть позиции вне каталога, показываем сразу (там важна разница), иначе прячем в «Ещё»
     const out = lines.some((l) => l.outside);
     const perDay = { out, text: `Расход в день ≈ ${money(t.perDay)}${out ? ` (по каталогу ${money(t.perDayCatalog)})` : ''}` };
+    const hint = t.done === 0 ? '<p class="muted shop-hint">Отмечайте купленное галочкой слева. Чтобы поменять количество или цену — нажмите на строку.</p>' : '';
     const head = `<div class="card shop-sticky">
       <div class="shop-head"><b>Куплено ${t.done} из ${t.count}</b><span class="muted">по плану ${money(t.plan)}</span></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
       <div class="muted shop-left">Осталось ${todo.length} поз. ≈ ${money(left)} · факт ${money(t.fact)}${diff}</div>
       ${perDay.out ? `<div class="muted">${perDay.text}</div>` : ''}
-      <details class="shop-more"><summary>Ещё</summary>
+      <details class="shop-more"><summary>Кто покупает и расход в день</summary>
         ${perDay.out ? '' : `<div class="muted">${perDay.text}</div>`}
-        <label class="field">Кто покупает<select id="food-who">${whoOpts}</select></label></details></div>`;
+        <label class="field">Кто покупает<select id="food-who">${whoOpts}</select></label></details></div>${hint}`;
     // Непокупленное: сначала по магазинам (идёшь по одному), внутри по отделам
     const rank = (a) => (AISLES.includes(a) ? AISLES.indexOf(a) : 99); // знакомые отделы по порядку, остальные в конце
     const storeOf = (l) => (l.outside ? 'other' : l.store === 'market' ? 'market' : l.store === 'extra' ? 'other' : 'sheriff');
@@ -179,14 +180,14 @@ export function createFoodUI(ctx) {
       return `<h3 class="store-h"><span>${title}</span><span>${money(sum)}</span></h3>` + aisles.map((a) => `<h4 class="aisle-h">${esc(a)}</h4><div class="card list">${part.filter((l) => l.aisle === a).map(lineRow).join('')}</div>`).join('');
     }).join('');
     const doneBlock = bought.length ? `<h3 class="aisle">Куплено</h3><div class="card list">${bought.map(lineRow).join('')}</div>` : '';
-    const skippedBlock = skipped.length ? `<details class="card"><summary>Не покупаем (${skipped.length})</summary><div class="list">${skipped.map(lineRow).join('')}</div></details>` : '';
+    const skippedBlock = skipped.length ? `<details class="card"><summary>Не нужно покупать (${skipped.length})</summary><div class="list">${skipped.map(lineRow).join('')}</div></details>` : '';
     // остатки: одна строка, только чтение
     const rest = active.filter((l) => !l.outside && l.left > 0);
-    const restBlock = `<details class="card"><summary>Остатки на следующий месяц (${rest.length})</summary>
+    const restBlock = `<details class="card"><summary>Что останется после месяца (${rest.length})</summary>
       ${rest.map((l) => `<div class="rest-row"><span>${esc(l.name)}</span><b>${esc(fmtQty(l.left, l.unit))}</b></div>`).join('') || '<p class="muted">Ничего не останется.</p>'}</details>`;
     return `${head}${todo.length ? groups : '<div class="card empty"><b>Всё куплено</b></div>'}${doneBlock}
       <div class="card shop-total"><div><span class="muted">Всего по плану</span><b>${money(t.plan)}</b></div><div><span class="muted">Потрачено</span><b>${money(t.fact)}</b></div></div>
-      <button class="secondary wide" data-food="add">Добавить в список</button>${skippedBlock}${restBlock}`;
+      <button class="secondary wide" data-food="add">Добавить покупку</button>${skippedBlock}${restBlock}`;
   }
   // Одна строка списка: галочка, название с количеством, цена
   function lineRow(l) {
@@ -194,7 +195,7 @@ export function createFoodUI(ctx) {
     const flags = [];
     if (l.noPack) flags.push('<span class="error">укажи размер упаковки</span>');
     if (!l.outside && l.state === 'short') flags.push(`<span class="error">не хватает ${esc(fmtQty(-l.left, l.unit))}</span>`);
-    else if (!l.outside && l.state === 'tight') flags.push('<span class="warn-text">впритык</span>');
+    else if (!l.outside && l.state === 'tight') flags.push('<span class="warn-text">хватит впритык</span>');
     if (l.priceChanged) flags.push('<span class="warn-text">Изменилось после покупки</span>');
     const k = esc(l.key);
     return `<div class="shop-row ${l.checked ? 'done' : ''}">
@@ -216,7 +217,7 @@ export function createFoodUI(ctx) {
         const price = p.kind === 'weight' ? `${money(p.price)} за кг` : p.kind === 'piece' ? `${money(p.price)} за шт` : `${money(p.price)} за ${p.packSize ? esc(fmtQty(p.packSize, p.unit)) : '?'}`;
         return `<div class="food-row ${p.hidden ? 'dim' : ''}" data-food="edit-product" data-id="${esc(p.id)}" role="button" tabindex="0"><div class="grow"><div class="title">${storeBadge(p.store)}<span>${esc(p.name)}</span></div><div class="muted">${price}${p.hidden ? ' · скрыт' : ''}</div></div><span class="chev">›</span></div>`;
       };
-      if (!Object.keys(products).length) return starterCard('Каталог пуст');
+      if (!Object.keys(products).length) return starterCard('Пока нет продуктов');
       return all.length ? `<div class="card list">${all.map(row).join('')}</div>` : noResults();
     }
     // Рецепты: поиск по названию и по продуктам внутри
@@ -249,7 +250,7 @@ export function createFoodUI(ctx) {
     const more = Object.keys(products).length && missing ? `<button class="secondary wide" data-food="starter-new">Добавить новое из готового набора (${missing})</button>` : '';
     const chip = (v, text) => `<button class="chip-btn ${ui.sort === v ? 'on' : ''}" data-food="sort" data-v="${v}" aria-pressed="${ui.sort === v}">${text}</button>`;
     const tools = `<div class="food-tools"><label class="food-search"><input id="food-q" aria-label="Поиск по каталогу" type="search" enterkeyhint="search" autocomplete="off" placeholder="${ui.cat === 'products' ? 'Найти продукт' : 'Найти блюдо или продукт'}" value="${esc(ui.q || '')}"></label>${ui.cat === 'recipes' ? `<div class="chips-row">${chip('name', 'По названию')}${chip('cheap', 'Дешёвые первыми')}</div>` : ''}</div>`;
-    const add = ui.cat === 'products' ? '<button class="secondary wide" data-food="new-product">Добавить продукт</button>' : '<button class="secondary wide" data-food="new-recipe">Добавить рецепт</button>';
+    const add = ui.cat === 'products' ? '<button class="secondary wide" data-food="new-product">Новый продукт</button>' : '<button class="secondary wide" data-food="new-recipe">Новое блюдо</button>';
     return `${bar}${tools}<div id="food-list">${catalogList()}</div>${add}${more}`;
   }
 
@@ -292,16 +293,16 @@ export function createFoodUI(ctx) {
     const opt = (v, text, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${text}</option>`;
     return `<h2>${sheet.id ? 'Продукт' : 'Новый продукт'}</h2>
       <label class="field">Название<input id="f-name" value="${esc(d.name)}" maxlength="60"></label>
-      <label class="field">Где покупаем<select id="f-store">${opt('sheriff', 'Шериф', d.store)}${opt('market', 'Рынок', d.store)}</select></label>
-      <label class="field">Как продаётся<select id="f-kind">${Object.entries(KIND_NAMES).map(([v, t]) => opt(v, t, d.kind)).join('')}</select></label>
+      <label class="field">Магазин<select id="f-store">${opt('sheriff', 'Шериф', d.store)}${opt('market', 'Рынок', d.store)}</select></label>
+      <label class="field">Как покупаем<select id="f-kind">${Object.entries(KIND_NAMES).map(([v, t]) => opt(v, t, d.kind)).join('')}</select></label>
       <label class="field">${priceLabel}<input id="f-price" inputmode="decimal" value="${esc(d.price)}" placeholder="например 15,40"></label>
       ${d.kind === 'pack' ? `<div class="row2"><label class="field">Размер упаковки<input id="f-pack" inputmode="decimal" value="${esc(d.pack)}" placeholder="например 1000"></label>
         <label class="field">Единица<select id="f-unit">${['g', 'kg', 'ml', 'l', 'pcs'].map((u) => opt(u, UNIT_NAMES[u], d.unit)).join('')}</select></label></div>` : ''}
-      <label class="field">Отходы, % (необязательно)<input id="f-waste" inputmode="numeric" value="${esc(d.waste)}" placeholder="например 15 для картошки"></label>
+      <label class="field">Сколько уходит в отходы, % (необязательно)<input id="f-waste" inputmode="numeric" value="${esc(d.waste)}" placeholder="например 15 для картошки"></label>
       <label class="field">Отдел магазина (необязательно)<input id="f-aisle" list="aisle-list" value="${esc(d.aisle)}"><datalist id="aisle-list">${AISLES.map((a) => `<option value="${a}">`).join('')}</datalist></label>
       ${errLine}
       <div class="row sticky-actions"><button type="button" class="secondary" data-sheet="cancel">Отмена</button><button type="button" data-sheet="save-product">Сохранить</button></div>
-      ${sheet.id ? `<button type="button" class="danger" data-sheet="toggle-hide">${p?.hidden ? 'Показать в каталоге' : 'Скрыть из каталога'}</button><p class="muted center">Удалить продукт нельзя: он может быть в рецептах и в списке. Его можно скрыть.</p>` : ''}`;
+      ${sheet.id ? `<button type="button" class="danger" data-sheet="toggle-hide">${p?.hidden ? 'Вернуть в список' : 'Убрать из списка'}</button><p class="muted center">Удалить продукт нельзя: он может быть в рецептах и в списке. Его можно скрыть.</p>` : ''}`;
   }
   async function saveProduct() {
     readProduct();
@@ -356,15 +357,15 @@ export function createFoodUI(ctx) {
     }).join('');
     return `<h2>${sheet.id ? 'Рецепт' : 'Новый рецепт'}</h2>
       <label class="field">Название<input id="f-name" value="${esc(d.name)}" maxlength="80"></label>
-      <div class="row2"><label class="field">Приём пищи<select id="f-slot"><option value="breakfast" ${d.slot === 'breakfast' ? 'selected' : ''}>Завтрак</option><option value="dinner" ${d.slot === 'dinner' ? 'selected' : ''}>Ужин</option></select></label>
-        <label class="field">Хранить дней<input id="f-keep" inputmode="numeric" value="${esc(d.keepDays)}"></label></div>
+      <div class="row2"><label class="field">Когда едим<select id="f-slot"><option value="breakfast" ${d.slot === 'breakfast' ? 'selected' : ''}>Завтрак</option><option value="dinner" ${d.slot === 'dinner' ? 'selected' : ''}>Ужин</option></select></label>
+        <label class="field">Сколько дней хранится<input id="f-keep" inputmode="numeric" value="${esc(d.keepDays)}"></label></div>
       <div class="muted">${d.slot === 'dinner' ? 'Ужин: количества указываются на ВСЮ готовку (суп на несколько дней).' : 'Завтрак: количества на один день, на двоих.'} В граммах, мл или штуках.</div>
       <h3 class="aisle">Ингредиенты</h3>${rows}
-      <button type="button" class="secondary wide" data-sheet="add-ing">+ Ингредиент</button>
+      <button type="button" class="secondary wide" data-sheet="add-ing">Добавить продукт</button>
       <label class="field">Заметка (необязательно)<input id="f-note" value="${esc(d.note)}"></label>
       ${errLine}
       <div class="row sticky-actions"><button type="button" class="secondary" data-sheet="cancel">Отмена</button><button type="button" data-sheet="save-recipe">Сохранить</button></div>
-      ${sheet.id ? `<button type="button" class="danger" data-sheet="toggle-hide">${r?.hidden ? 'Показать в каталоге' : 'Скрыть рецепт'}</button>` : ''}`;
+      ${sheet.id ? `<button type="button" class="danger" data-sheet="toggle-hide">${r?.hidden ? 'Вернуть в список' : 'Убрать из списка'}</button>` : ''}`;
   }
   async function saveRecipe() {
     readRecipe();
@@ -379,7 +380,7 @@ export function createFoodUI(ctx) {
     }
     if (!ingredients.length) return showErr('Добавьте хотя бы один продукт');
     const keepDays = d.keepDays.trim() === '' ? 0 : Number(d.keepDays);
-    if (!Number.isInteger(keepDays) || keepDays < 0) return showErr('«Хранить дней» — целое число');
+    if (!Number.isInteger(keepDays) || keepDays < 0) return showErr('«Сколько дней хранится» — целое число');
     const id = sheet.id || `r-${Date.now().toString(36)}`;
     const existing = ui.food.recipes[id] || {};
     await store.patchMeta('recipes', { items: { [id]: { ...existing, name, slot: d.slot, type: d.slot === 'dinner' ? 'cook' : 'day', keepDays, note: d.note.trim(), ingredients, hidden: !!existing.hidden } } });
@@ -417,8 +418,8 @@ export function createFoodUI(ctx) {
     }).join('');
     const run = sheet.run;
     const span = run && run.to > run.from ? `Замена касается всех ${run.to - run.from + 1} дней этого ужина (с ${run.from} по ${run.to}).` : '';
-    return `<h2>Заменить: ${SLOT_NAMES[sheet.slot].toLowerCase()}</h2>${span ? `<p class="muted">${span}</p>` : ''}
-      <div class="picklist">${rows || '<p class="muted">Других рецептов нет. Добавьте их в «Каталоге».</p>'}</div>
+    return `<h2>Чем заменить ${{'Завтрак':'завтрак','Ужин':'ужин'}[SLOT_NAMES[sheet.slot]] || SLOT_NAMES[sheet.slot].toLowerCase()}?</h2>${span ? `<p class="muted">${span}</p>` : ''}
+      <div class="picklist">${rows || '<p class="muted">Других рецептов нет. Добавьте их во вкладке «Мои блюда».</p>'}</div>
       <div class="row sticky-actions"><button type="button" class="secondary" data-sheet="cancel">Отмена</button></div>`;
   }
   async function pickRecipe(id) {
@@ -448,7 +449,7 @@ export function createFoodUI(ctx) {
     const outside = `<label class="field">Название<input id="f-xname" value="${esc(d.name)}" maxlength="60" placeholder="например, лук"></label>
       <label class="field">Сумма<input id="f-xsum" inputmode="decimal" value="${esc(d.sum)}" placeholder="например 25"></label>`;
     return `<h2>Добавить в список</h2>
-      <div class="segbar small"><button type="button" class="${d.mode === 'catalog' ? 'on' : ''}" data-sheet="mode" data-v="catalog">Из каталога</button><button type="button" class="${d.mode === 'outside' ? 'on' : ''}" data-sheet="mode" data-v="outside">Вне каталога</button></div>
+      <div class="segbar small"><button type="button" class="${d.mode === 'catalog' ? 'on' : ''}" data-sheet="mode" data-v="catalog">Из моих продуктов</button><button type="button" class="${d.mode === 'outside' ? 'on' : ''}" data-sheet="mode" data-v="outside">Своя покупка</button></div>
       ${d.mode === 'catalog' ? catalog : outside}${errLine}
       <div class="row sticky-actions"><button type="button" class="secondary" data-sheet="cancel">Отмена</button><button type="button" data-sheet="save-add">Добавить</button></div>`;
   }

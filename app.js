@@ -11,7 +11,7 @@ const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', '�
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Три ночных оформления: «Лес» (matcha), «Сияние» (graphite), «Океан» (sakura); ключи прежние, чтобы выбор не потерялся. Выбранное помним в телефоне. Прежние названия переводим на ближайшие.
-const DESIGNS = [['matcha', 'Лес', '#0A1A10'], ['graphite', 'Сияние', '#08101F'], ['sakura', 'Океан', '#06182A']];
+const DESIGNS = [['matcha', 'Лес', '#0A2415'], ['graphite', 'Сияние', '#08101F'], ['sakura', 'Океан', '#030A14']];
 const design = () => {
   const saved = localStorage.getItem('design');
   if (DESIGNS.some((d) => d[0] === saved)) return saved;
@@ -226,7 +226,7 @@ export async function start(store) {
           <div class="sum ${esc(e.type)}">${e.type === 'income' ? '+' : e.type === 'saving' ? '→' : '−'}${money(e.amount)}</div>
           <span class="edit-hint" aria-hidden="true">${icon('pencil', 15)}</span>
         </div>`).join('')
-      : `<div class="empty"><div class="empty-ico" aria-hidden="true">${icon('receipt', 40)}</div><b>Здесь пока тихо</b><p class="muted">В этом месяце записей ещё нет. Добавьте первую трату или доход.</p><button data-open-add>Добавить трату</button></div>`;
+      : `<div class="empty"><div class="empty-ico" aria-hidden="true">${icon('receipt', 40)}</div><b>Здесь пока ничего нет</b><p class="muted">В этом месяце записей ещё нет. Добавьте первую трату или доход.</p><button data-open-add>Добавить трату</button></div>`;
     const noteLeft = t.left < 0 ? 'Расходы больше доходов. Давайте притормозим' : t.income === 0 && t.expense === 0 ? 'Добавьте доходы, и мы посчитаем остаток' : 'Можно спокойно планировать';
     const pct = Math.round(sp.ratio * 100);
     const ringBlock = sp.target
@@ -333,7 +333,7 @@ export async function start(store) {
       else if (s.state === 'warn') note = `<div class="error note">Почти весь лимит: потрачено ${Math.round(s.ratio * 100)}%, осталось ${money(s.limit - s.spent)}</div>`;
       else if (s.limit) note = `<div class="muted note">Осталось ${money(s.limit - s.spent)}</div>`;
       if (m && !s.mandatory && m.amount > 0 && (m.from || m.to)) note = `<div class="muted note">Платежи ${m.from ? m.from.split('-').reverse().join('.') : '…'} — ${m.to ? m.to.split('-').reverse().join('.') : '…'}; в этом месяце не списывается</div>`;
-      const right = s.limit ? `${money(s.spent)}<small>из ${money(s.limit)}</small>` : `${money(s.spent)}<small>${m ? 'не списывается' : 'без лимита'}</small>`;
+      const right = s.limit ? `${money(s.spent)}<small>из ${money(s.limit)}</small>` : `${money(s.spent)}<small>${m ? 'платёж по плану' : 'лимит не задан'}</small>`;
       return `<details class="cat-row ${hot ? 'is-hot' : ''} ${m ? 'is-mand' : ''}" data-cat="${esc(name)}" ${state.openCats.has(name) ? 'open' : ''}>
         <summary data-cat-sum="${esc(name)}">${iconFor(name)}<span class="cr-name">${esc(name)}</span><span class="cr-sum">${right}</span>
           <div class="bar"><i class="${hot ? 'over' : s.state}" style="width:${Math.min(100, Math.round(s.ratio * 100))}%"></i></div></summary>
@@ -342,7 +342,7 @@ export async function start(store) {
             <input data-mand-amount="${esc(name)}" inputmode="decimal" value="${toInput(m.amount)}" placeholder="например 3000"></label>`
     : `<label class="field">Лимит на месяц
             <input data-limit="${esc(name)}" inputmode="decimal" value="${toInput(s.limit)}" placeholder="без лимита"></label>`}
-          <label class="check-line"><input type="checkbox" data-mand-toggle="${esc(name)}" ${m ? 'checked' : ''}> Обязательная трата (каждый месяц)</label>
+          <label class="check-line"><input type="checkbox" data-mand-toggle="${esc(name)}" ${m ? 'checked' : ''}> Платёж каждый месяц (аренда, связь…)</label>
         </div></details>`;
     };
     const mand = names.filter((n) => mandatory()[n]); const rest = names.filter((n) => !mandatory()[n]);
@@ -392,7 +392,7 @@ export async function start(store) {
         <div class="goal-msg ${sp.onTrack ? 'done' : ''}">${msg}</div>
         <label class="field">Сколько откладываем в месяц
           <input id="goal" inputmode="decimal" value="${toInput(state.settings.goal.monthlyAmount)}" placeholder="например 5000"></label>
-        <div class="muted">Чтобы отложить деньги, нажмите «+» и выберите «Накопление».</div>
+        <div class="muted">Чтобы отложить деньги, нажмите «+» и выберите «Накопление» (отложить).</div>
       </div>
       ${savedTotalCard()}
       ${bigGoalCard()}`;
@@ -439,10 +439,10 @@ export async function start(store) {
       <div class="card"><div class="muted">Курсы валют и бензин</div>
         <p class="auto-line">${ratesAutoOn() ? `Курс обновляется сам каждый день: официальный Банка Приднестровья (1 $ = ${rateText(state.ratesAuto.USD)}) + ваша надбавка ${rateText(ratesManual().markup || 0)}. Итого 1 $ = ${rateText(rates().USD)}, 1 € = ${rates().EUR ? rateText(rates().EUR) : '—'}, на ${esc(niceDate(state.ratesAuto.date || state.ratesAuto.updated))}.` : 'Автоматический курс выключен или ещё не загрузился: используется курс, введённый ниже.'}</p>
         <p class="auto-line">${state.fuelAuto ? `Бензин А-95 обновляется сам каждый день (сайт Шерифа, Тирасполь): ${money(state.fuelAuto.a95)}, на ${esc(niceDate(state.fuelAuto.updated))}.` : 'Цена бензина с сайта пока не загрузилась: используется введённая ниже.'}</p>
-        <label class="check-line"><input type="checkbox" id="set-rates-auto" ${s.rates?.auto === false ? '' : 'checked'}> Брать курс $ и € автоматически</label>
-        <label class="field">Надбавка к официальному курсу (курс обмена выше официального)
+        <label class="check-line"><input type="checkbox" id="set-rates-auto" ${s.rates?.auto === false ? '' : 'checked'}> Курс $ и € обновляется сам</label>
+        <label class="field">Добавить к курсу (если обмен идёт дороже)
           <input id="set-markup" inputmode="decimal" value="${toInput(ratesManual().markup || 0)}" placeholder="например 0,25"></label>
-        <details class="manual"><summary>Ввести вручную (запасной вариант)</summary>
+        <details class="manual"><summary>Ввести курс самому</summary>
           <label class="field">1 $ = сколько ${esc(s.currency || '')}
             <input id="set-usd" inputmode="decimal" value="${toInput(ratesManual().USD)}" placeholder="например 16,35"></label>
           <label class="field">1 € = сколько ${esc(s.currency || '')}
@@ -458,7 +458,7 @@ export async function start(store) {
         <div class="muted">Выбор действует только на этом телефоне.</div></div>
       <div class="card"><div class="muted">Резервная копия</div>
         <p class="muted">Все записи за всё время в таблицу (файл CSV, открывается в Excel и Google Таблицах). Пригодится как своя копия данных.</p>
-        <button class="secondary" id="export-csv">Выгрузить данные</button></div>
+        <button class="secondary" id="export-csv">Сохранить все записи в файл</button></div>
       ${familyCode ? `<div class="card"><div class="muted">${icon('users', 16)} Код семьи (для второго человека)</div><div class="big code">${esc(familyCode)}</div>
         <div class="row"><button class="secondary" id="copy-code">Скопировать код</button><button class="secondary" id="sign-out">Выйти</button></div></div>` : ''}`;
   }
