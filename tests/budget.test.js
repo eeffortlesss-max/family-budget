@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, mandatoryDue, monthTotals, categoryStatus, newLimitAl
 const e = (type, amount, category, date) => ({ id: Math.random().toString(), type, amount, category, date, who: 'Я' });
 
 test('категории: только нужные, обязательные первыми, рассрочка 399,84', () => {
-  assert.deepEqual(DEFAULT_SETTINGS.categories, ['аренда квартиры', 'оплата учебы', 'оплата связи', 'мия (кошка)', 'рассрочка микроволновка', 'продукты', 'транспорт', 'здоровье', 'одежда', 'развлечения', 'другое']);
+  assert.deepEqual(DEFAULT_SETTINGS.categories, ['аренда квартиры', 'оплата учебы', 'оплата связи', 'коммуналка', 'мия (кошка)', 'рассрочка микроволновка', 'продукты', 'транспорт', 'здоровье', 'одежда', 'развлечения', 'другое']);
   assert.deepEqual(DEFAULT_SETTINGS.mandatory['рассрочка микроволновка'], { amount: 39984, from: '2026-11', to: '2027-04' });
   assert.equal(DEFAULT_SETTINGS.rates.USD, 1635);
 });

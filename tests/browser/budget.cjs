@@ -48,7 +48,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   ok((await store()).settings.v2 === true, 'настройки переведены на новый набор (v2)');
   await p.click('[data-tab=budget]');
   const names = await p.$$eval('.cat-row .cr-name', (els) => els.map((e) => e.textContent.replace('обязательно', '').trim()));
-  ok(names.join('|') === 'аренда квартиры|оплата учебы|оплата связи|мия (кошка)|рассрочка микроволновка|продукты|транспорт|здоровье|одежда|развлечения|другое', 'категории: обязательные первыми: ' + names.join(', '));
+  ok(names.join('|') === 'аренда квартиры|оплата учебы|оплата связи|мия (кошка)|рассрочка микроволновка|коммуналка|продукты|транспорт|здоровье|одежда|развлечения|другое', 'категории: обязательные первыми: ' + names.join(', '));
   ok((await p.$$('.cat-row.is-mand')).length === 5, 'пять категорий в группе «Обязательные»');
 
   console.log('Обязательные траты вычитаются автоматически');
@@ -168,7 +168,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   // значки: у каждой категории свой, понятный
   await p.evaluate(() => { document.querySelectorAll('.cat-row[open]').forEach((d) => d.removeAttribute('open')); });
   const icons = await p.$$eval('.cat-row', (rows) => Object.fromEntries(rows.map((r) => [r.dataset.cat, r.querySelector('.ico svg').innerHTML])));
-  ok(new Set(Object.values(icons)).size === Object.keys(icons).length && Object.keys(icons).length === 11, 'у всех 11 категорий разные значки');
+  ok(new Set(Object.values(icons)).size === Object.keys(icons).length && Object.keys(icons).length === 12, 'у всех 12 категорий разные значки');
   ok(icons['оплата учебы'].includes('M12 7v14'), 'учёба — учебник');
   ok(icons['аренда квартиры'].includes('M15 21v-8'), 'аренда — домик');
   ok(icons['мия (кошка)'].includes('M12 5c.67'), 'Мия — кошка');
