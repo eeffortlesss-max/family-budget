@@ -140,9 +140,9 @@ export async function start(store) {
     return ratesAutoOn() ? { ...m, USD: a.USD + up, EUR: a.EUR > 0 ? a.EUR + up : m.EUR, updated: a.updated } : m;
   };
   const mandatory = () => state.settings.mandatory || {};
-  // Цена бензина А-95: сначала автоматическая (fuel.json на сайте обновляется раз в день с сайта Шерифа), иначе введённая вручную
+  // Цена бензина А-95: сначала автоматическая (fuel.json на сайте обновляется раз в час с сайта Шерифа), иначе введённая вручную
   const fuelNow = () => (state.fuelAuto?.a95 > 0 ? state.fuelAuto : (state.settings.fuel || {}));
-  // Файлы fuel.json и rates.json на сайте обновляются раз в день (GitHub Actions). Читаем оба.
+  // Файлы fuel.json и rates.json на сайте обновляются раз в час (GitHub Actions). Читаем оба.
   async function loadAuto() {
     const get = async (name) => { try { const res = await fetch(`./${name}`, { cache: 'no-cache' }); return res.ok ? await res.json() : null; } catch (e) { return null; } }; // нет сети — останутся ручные значения
     const [f, r] = await Promise.all([get('fuel.json'), get('rates.json')]);
@@ -844,6 +844,11 @@ export async function start(store) {
 
   store.subscribe(reload); // любое изменение данных — перерисовать экран
   await reload();
+  // Курс и бензин перечитываем раз в час и когда приложение снова открыли (если прошло больше часа)
+  let autoAt = Date.now();
+  const autoTick = () => { autoAt = Date.now(); loadAuto(); };
+  setInterval(autoTick, 60 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - autoAt > 60 * 60 * 1000) autoTick(); });
   loadAuto(); // курс и бензин с сайта (без ожидания: если сети нет, останутся ручные)
 }
 
