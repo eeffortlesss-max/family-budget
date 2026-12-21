@@ -32,17 +32,20 @@ setDesign(design());
 
 export async function start(store) {
   const view = document.getElementById('view');
-  const state = { openCats: new Set(), rows: 10, tab: 'home', bview: 'cats', dynMonths: 6, month: monthKey(new Date()), entries: [], settings: null };
+  const state = { openCats: new Set(), rows: 10, tab: 'home', bview: 'cats', dynMonths: 6, month: monthKey(new Date()), entries: [], settings: null, hide: localStorage.getItem('hide-money') === '1' }; // hide — режим «инкогнито»: суммы скрыты
 
   // ---------- Вспомогательное ----------
   // 125050 -> "1 250,50 MDL"
   const nfInt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }); // целые суммы
   const nfFrac = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); // с копейками
-  const money = (cents) => {
+  // Настоящая сумма (для вкладки «Продукты» и полей ввода)
+  const realMoney = (cents) => {
     const n = cents / 100;
     const text = (n % 1 ? nfFrac : nfInt).format(n);
     return esc(`${text} ${state.settings.currency || ''}`.trim());
   };
+  // Сумма на экране: в режиме «инкогнито» вместо цифр точки
+  const money = (cents) => (state.hide ? esc(`•••• ${state.settings.currency || ''}`.trim()) : realMoney(cents));
   // Перевод «копеек» в текст для поля ввода: 125050 -> "1250,5"
   const toInput = (cents) => (cents ? String(cents / 100).replace('.', ',') : '');
   const todayStr = () => {
@@ -88,6 +91,8 @@ export async function start(store) {
     piggy: '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><path d="M16 11h.01"/>',
     chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+    eyeoff: '<path d="M9.9 5.2A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3 3.9M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/>',
     pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
     cat: '<path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7.14-.42 7.74 0 .6.7 1.41.7 3.26C21 18.2 16.5 21 12 21s-9-2.8-9-7.74c0-1.85.7-2.66.7-3.26 0-.6-1.82-7.16-.42-7.74 1.39-.58 4.64.26 6.42 2.26.65-.17 1.33-.26 2-.26z"/><path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.25 16.25h1.5L12 17l-.75-.75z"/>',
@@ -183,6 +188,7 @@ export async function start(store) {
   const header = (title, hello = '') => `
     <header class="top">
       <h1>${title}</h1>${hello ? `<p class="hello">${hello}</p>` : ''}
+      <button type="button" class="eye ${state.hide ? 'on' : ''}" data-hide aria-pressed="${state.hide}" aria-label="${state.hide ? 'Показать суммы' : 'Скрыть суммы (если кто-то смотрит)'}">${icon(state.hide ? 'eyeoff' : 'eye', 22)}</button>
     </header>
     <div class="month-nav">
       <button class="secondary round" data-month="-1" aria-label="Прошлый месяц">‹</button>
@@ -193,7 +199,7 @@ export async function start(store) {
 
   // Вкладка «Продукты» живёт в food-ui.js; ей нужны только эти помощники.
   const food = createFoodUI({
-    store, esc, money, icon, toInput, todayStr, niceDate,
+    store, esc, money: realMoney, icon, toInput, todayStr, niceDate,
     settings: () => state.settings, entries: () => state.entries, refresh: () => render(),
   });
 
@@ -498,6 +504,7 @@ export async function start(store) {
     // Экран рисуем заново целиком, поэтому запоминаем, где был фокус, и возвращаем его (важно для клавиатуры).
     const a = document.activeElement;
     const focusSel = a && view.contains(a) && a.dataset.food && a.dataset.key ? `[data-food="${a.dataset.food}"][data-key="${a.dataset.key}"]` : null;
+    document.body.classList.toggle('incognito', state.hide);
     view.innerHTML = screens[state.tab]();
     if (focusSel) view.querySelector(focusSel)?.focus();
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
@@ -528,6 +535,7 @@ export async function start(store) {
     if (row) { openEdit(row.dataset.edit); return; }
     const el = ev.target.closest('button');
     if (!el) return;
+    if (el.hasAttribute('data-hide')) { state.hide = !state.hide; localStorage.setItem('hide-money', state.hide ? '1' : '0'); render(); return; } // глаз: скрыть / показать суммы
     if (el.dataset.info) { openInfo(el.dataset.info); return; }
     if (el.dataset.bview) { state.bview = el.dataset.bview; render(); return; }
     if (el.dataset.dyn) { state.dynMonths = Number(el.dataset.dyn); render(); return; }
