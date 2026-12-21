@@ -1,4 +1,4 @@
-// scripts/update-data.mjs — раз в день обновляет два файла для приложения:
+// scripts/update-data.mjs — раз в час обновляет два файла для приложения:
 //   fuel.json  — цена бензина А-95 (Тирасполь, рубли) со страницы Шерифа;
 //   rates.json — официальный курс USD и EUR Приднестровского республиканского банка (cbpmr.net).
 // Запускается автоматически (.github/workflows/update-data.yml). Вручную: node scripts/update-data.mjs

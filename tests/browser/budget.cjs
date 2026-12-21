@@ -126,7 +126,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.click('[data-tab=savings]');
   ok(/10 USD/.test((await text('#view')).replace(/\u00A0/g, ' ')), 'в копилке видно «10 USD»');
   await p.click('[data-tab=settings]');
-  ok(/каждый день/.test(await text('.auto-line')), 'в настройках написано, что курс обновляется сам');
+  ok(/раз в час/.test(await text('.auto-line')), 'в настройках написано, что курс обновляется сам');
   await p.click('details.manual > summary');
   await p.uncheck('#set-rates-auto');
   await p.fill('#set-usd', '16,35');
