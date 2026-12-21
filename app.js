@@ -3,6 +3,7 @@ import { parseAmount, monthKey, monthTotals, categoryStatus, savingsProgress, so
 import { incomeExpenseChart, balanceChart } from './charts.js';
 import { createLocalStore } from './store.js';
 import { createFoodUI } from './food-ui.js';
+import { createDateUI } from './date-ui.js';
 
 const TYPE_NAMES = { expense: 'Трата', income: 'Доход', saving: 'Накопление' };
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -32,7 +33,7 @@ setDesign(design());
 
 export async function start(store) {
   const view = document.getElementById('view');
-  const state = { openCats: new Set(), rows: 10, tab: 'home', bview: 'cats', dynMonths: 6, month: monthKey(new Date()), entries: [], settings: null, hide: localStorage.getItem('hide-money') === '1' }; // hide — режим «инкогнито»: суммы скрыты
+  const state = { openCats: new Set(), rows: 10, tab: 'home', sview: 'savings', bview: 'cats', dynMonths: 6, month: monthKey(new Date()), entries: [], settings: null, hide: localStorage.getItem('hide-money') === '1' }; // hide — режим «инкогнито»: суммы скрыты
 
   // ---------- Вспомогательное ----------
   // 125050 -> "1 250,50 MDL"
@@ -185,11 +186,13 @@ export async function start(store) {
   const bigGoalText = (g) => g.done ? 'Цель достигнута!'
     : g.perMonth ? `Осталось ${money(g.left)}. Чтобы успеть, откладывайте ${money(g.perMonth)} в месяц`
       : g.monthsLeft !== null && g.monthsLeft <= 0 ? `Срок вышел. Осталось ${money(g.left)}` : `Осталось ${money(g.left)}`;
-  const header = (title, hello = '') => `
+  // Шапка со значком-глазом (без выбора месяца) — для «Вдвоём»
+  const topOnly = (title, hello = '') => `
     <header class="top">
       <h1>${title}</h1>${hello ? `<p class="hello">${hello}</p>` : ''}
       <button type="button" class="eye ${state.hide ? 'on' : ''}" data-hide aria-pressed="${state.hide}" aria-label="${state.hide ? 'Показать суммы' : 'Скрыть суммы (если кто-то смотрит)'}">${icon(state.hide ? 'eyeoff' : 'eye', 22)}</button>
-    </header>
+    </header>`;
+  const header = (title, hello = '') => `${topOnly(title, hello)}
     <div class="month-nav">
       <button class="secondary round" data-month="-1" aria-label="Прошлый месяц">‹</button>
       <div class="month-name">${monthTitle()}</div>
@@ -202,6 +205,12 @@ export async function start(store) {
     store, esc, money: realMoney, icon, toInput, todayStr, niceDate,
     settings: () => state.settings, entries: () => state.entries, refresh: () => render(),
   });
+  // Вкладка «Вдвоём» (лежит внутри «Копилки») живёт в date-ui.js. Суммы тут «умные»: в режиме «инкогнито» скрыты.
+  const dates = createDateUI({
+    store, esc, money, icon, toInput, todayStr, niceDate,
+    settings: () => state.settings, refresh: () => render(),
+  });
+  const onDates = () => state.tab === 'savings' && state.sview === 'dates'; // сейчас открыт экран «Вдвоём»?
 
   async function reload() {
     state.entries = await store.listEntries();
@@ -221,6 +230,7 @@ export async function start(store) {
       state.settings = { ...state.settings, categories: [...cats], utilities: true };
       await store.saveSettings(state.settings);
     }
+    if (onDates()) await dates.load(); // данные «Вдвоём» читаем, только когда экран открыт
     if (state.tab === 'food') await food.load(); // данные «Продуктов» читаем, только когда вкладка открыта
     // Пока человек печатает в поле (лимит, цель, настройки), экран не перерисовываем,
     // иначе набранный текст пропадёт, когда второй добавит запись. Данные уже обновлены.
@@ -400,10 +410,13 @@ export async function start(store) {
     </div>`;
   }
 
+  // Переключатель вверху «Копилки»: «Копилка» | «Вдвоём»
+  const sviewBar = () => `<div class="segbar" role="group" aria-label="Раздел">${[['savings', 'Копилка'], ['dates', 'Вдвоём']].map(([k, t]) => `<button type="button" class="${state.sview === k ? 'on' : ''}" data-sview="${k}" aria-pressed="${state.sview === k}">${t}</button>`).join('')}</div>`;
   function savingsScreen() {
+    if (state.sview === 'dates') return `${topOnly('Вдвоём', 'Куда сходим вместе')}${sviewBar()}${dates.render()}`;
     const sp = savingsProgress(state.entries, state.month, state.settings.goal);
     const msg = !sp.target ? 'Задайте цель, чтобы видеть прогресс.' : sp.onTrack ? 'Цель месяца выполнена!' : `Осталось отложить ${money(sp.target - sp.saved)}`;
-    return `${header('Копилка', 'Откладываем вместе')}
+    return `${header('Копилка', 'Откладываем вместе')}${sviewBar()}
       <div class="card savings">
         <div class="ring-center">${ring(sp.ratio, `<b>${Math.round(sp.ratio * 100)}%</b><small>цели</small>`, 176)}</div>
         <div class="center"><div class="mid">${money(sp.saved)}</div>
@@ -509,12 +522,22 @@ export async function start(store) {
     if (focusSel) view.querySelector(focusSel)?.focus();
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
     fitText();
-    document.getElementById('add-btn').hidden = state.tab === 'food'; // на «Продуктах» плавающий «+» закрывает галочки
+    document.getElementById('add-btn').hidden = state.tab === 'food' || onDates(); // на «Продуктах» и «Вдвоём» плавающий «+» мешает (у них свои кнопки «добавить»)
   }
 
   // ---------- Действия на экране (нажатия делаем «на лету» через view) ----------
   view.addEventListener('click', async (ev) => {
     if (ev.target.closest('[data-food]')) { await food.onClick(ev); return; } // вкладка «Продукты»
+    const sv = ev.target.closest('[data-sview]'); // переключатель «Копилка» | «Вдвоём»
+    if (sv) { state.sview = sv.dataset.sview; render(); if (onDates()) dates.load().then(() => { if (onDates()) render(); }); return; }
+    if (ev.target.closest('[data-date]')) { // экран «Вдвоём»: красная урна и обычные нажатия; свайп отличаем от нажатия, как в записях
+      if (!ev.target.closest('.row-del')) {
+        if (swipeClicked) { swipeClicked = false; return; }
+        const dr = ev.target.closest('.date-row');
+        if (dr && dr.classList.contains('swiped')) { dr.classList.remove('swiped'); return; }
+      }
+      await dates.onClick(ev); return;
+    }
     const sum = ev.target.closest('summary[data-cat-sum]'); // строка категории в «Бюджете»: помним, какие открыты
     if (sum) {
       const d = sum.parentElement; const name = sum.dataset.catSum;
@@ -606,7 +629,7 @@ export async function start(store) {
   const SWIPE_W = 76;
   const closeSwiped = (except) => view.querySelectorAll('.swiped').forEach((r) => { if (r !== except) r.classList.remove('swiped'); });
   view.addEventListener('pointerdown', (ev) => {
-    const row = ev.target.closest('.entry[data-edit], .mini-entry[data-edit]');
+    const row = ev.target.closest('.entry[data-edit], .mini-entry[data-edit], .date-row');
     closeSwiped(row);
     swipe = row && !ev.target.closest('.row-del') ? { row, x: ev.clientX, y: ev.clientY, moved: false, base: row.classList.contains('swiped') ? -SWIPE_W : 0, t: 0 } : null;
   });
@@ -633,13 +656,14 @@ export async function start(store) {
   view.addEventListener('pointercancel', endSwipe);
   // Запись можно открыть с клавиатуры (Enter / пробел).
   view.addEventListener('keydown', (ev) => {
-    food.onKey(ev);
+    food.onKey(ev); dates.onKey(ev);
     const row = ev.target.closest?.('[data-edit]');
     if (row && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); openEdit(row.dataset.edit); }
   });
   // Лимиты и цель сохраняются, когда поле «потеряло фокус» (change).
   view.addEventListener('change', async (ev) => {
     if (food.onChange(ev)) return;
+    if (await dates.onChange(ev)) return; // «Считать дёшевым до»
     const el = ev.target;
     if (el.dataset.mandToggle !== undefined) { // галочка «Обязательная трата»
       const name = el.dataset.mandToggle; const mand = { ...mandatory() };
@@ -689,6 +713,7 @@ export async function start(store) {
     if (b) {
       state.tab = b.dataset.tab; render();
       if (state.tab === 'food') food.load().then(() => { if (state.tab === 'food') render(); }); // свежие данные «Продуктов»
+      if (onDates()) dates.load().then(() => { if (onDates()) render(); }); // и «Вдвоём»
     }
   });
 
