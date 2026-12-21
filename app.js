@@ -206,9 +206,9 @@ export async function start(store) {
     store, esc, money: realMoney, icon, toInput, todayStr, niceDate,
     settings: () => state.settings, entries: () => state.entries, refresh: () => render(),
   });
-  // Вкладка «Вдвоём» (лежит внутри «Копилки») живёт в date-ui.js. Суммы тут «умные»: в режиме «инкогнито» скрыты.
+  // Вкладка «Вдвоём» (лежит внутри «Копилки») живёт в date-ui.js. Режим «инкогнито» её не касается: цены тут всегда видны, ничего не размывается.
   const dates = createDateUI({
-    store, esc, money, icon, toInput, todayStr, niceDate,
+    store, esc, money: realMoney, icon, toInput, todayStr, niceDate,
     settings: () => state.settings, refresh: () => render(),
   });
   const onDates = () => state.tab === 'savings' && state.sview === 'dates'; // сейчас открыт экран «Вдвоём»?
