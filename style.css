@@ -507,7 +507,7 @@ html[data-design="winter"] { --bg: #050C17; --bg-art: url("data:image/svg+xml,%3
 .eye { position: absolute; top: 0; right: 0; width: 44px; height: 44px; min-height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--soft); color: var(--text); border: 1px solid var(--border); cursor: pointer; }
 .eye.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 .top h1, .top .hello { padding-right: 54px; }
-body.incognito #view input[inputmode=decimal] { filter: blur(7px); }
+body.incognito #view input[inputmode=decimal]:not(#d-limit) { filter: blur(7px); } /* поля «Вдвоём» не размываем: их неудобно вводить */
 /* В «инкогнито» на графиках скрыты подписи сумм (названия месяцев остаются) */
 body.incognito svg.chart .ax, body.incognito svg.chart .val { visibility: hidden; }
 
@@ -555,8 +555,6 @@ body.incognito svg.chart .ax, body.incognito svg.chart .val { visibility: hidden
 .card-in { background: var(--soft); border-radius: 16px; padding: 12px 14px; margin: 12px 0; }
 .view-actions { margin-top: 14px; }
 .spent { margin: 8px 0 12px; }
-/* Режим «инкогнито»: цена в поле окна тоже размыта */
-body.incognito #date-dialog input[inputmode=decimal] { filter: blur(7px); }
 /* «Есть новое от второй половинки»: красная точка на вкладке и в переключателе, карточка с кнопкой «Понятно» */
 #tabs .t-ico { position: relative; }
 #tabs button.has-news .t-ico::after { content: ''; position: absolute; top: -2px; right: -5px; width: 11px; height: 11px; border-radius: 50%; background: #E8554E; border: 2px solid var(--bg); }

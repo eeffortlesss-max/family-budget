@@ -195,8 +195,11 @@ const SHOTS = process.env.SHOTS;
   ok(!/\b120\b/.test(await p.innerText('#date-sheet')), 'в карточке места цена тоже скрыта');
   await p.click('[data-sheet-date=close]'); await closed();
   await p.click('[data-date=new]'); await openDlg();
-  ok(await p.evaluate(() => getComputedStyle(document.getElementById('d-price')).filter.includes('blur')), 'в окне идеи поле цены размыто');
+  ok(await p.evaluate(() => getComputedStyle(document.getElementById('d-price')).filter === 'none'), 'в окне идеи поле цены НЕ размыто (удобно вводить)');
   await p.click('[data-sheet-date=close]'); await closed();
+  await p.click('[data-date=filter][data-v=cheap]');
+  ok(await p.evaluate(() => getComputedStyle(document.getElementById('d-limit')).filter === 'none'), 'поле «Считать дёшевым до» не размыто');
+  await p.click('[data-date=filter][data-v=all]');
   await p.click('.eye');
   ok(/120/.test(await p.innerText('main')), 'второе нажатие на глаз возвращает цены');
 
