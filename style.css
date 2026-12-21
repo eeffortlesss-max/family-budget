@@ -508,6 +508,8 @@ html[data-design="winter"] { --bg: #050C17; --bg-art: url("data:image/svg+xml,%3
 .eye.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 .top h1, .top .hello { padding-right: 54px; }
 body.incognito #view input[inputmode=decimal] { filter: blur(7px); }
+/* В «инкогнито» на графиках скрыты подписи сумм (названия месяцев остаются) */
+body.incognito svg.chart .ax, body.incognito svg.chart .val { visibility: hidden; }
 
 /* ---------- «Вдвоём»: общий список мест для свиданий ---------- */
 /* Большая кнопка «Что делаем в субботу?» */
@@ -555,5 +557,11 @@ body.incognito #view input[inputmode=decimal] { filter: blur(7px); }
 .spent { margin: 8px 0 12px; }
 /* Режим «инкогнито»: цена в поле окна тоже размыта */
 body.incognito #date-dialog input[inputmode=decimal] { filter: blur(7px); }
+/* «Есть новое от второй половинки»: красная точка на вкладке и в переключателе, карточка с кнопкой «Понятно» */
+#tabs .t-ico { position: relative; }
+#tabs button.has-news .t-ico::after { content: ''; position: absolute; top: -2px; right: -5px; width: 11px; height: 11px; border-radius: 50%; background: #E8554E; border: 2px solid var(--bg); }
+.news-dot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: #E8554E; vertical-align: middle; }
+.card.news { border-color: var(--accent); }
+.card.news .news-line { margin: 6px 0 10px; overflow-wrap: anywhere; }
 /* Совсем узкий экран (320 px): таблетки чуть меньше, чтобы все пять фильтров были на виду */
 @media (max-width: 360px) { .date-pills { gap: 4px; } .date-pills .chip-btn { padding: 8px 5px; font-size: 13px; } }

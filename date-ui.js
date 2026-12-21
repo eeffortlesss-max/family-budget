@@ -2,7 +2,7 @@
 // Расчёты берём из date-logic.js, данные — из хранилища (store.getMeta / patchMeta, ключ 'dates').
 // Фото лежат отдельно, каждое в своём ключе 'date-photo-<номер идеи>', чтобы не раздувать главный документ.
 // app.js создаёт этот экран одной строкой (createDateUI) и передаёт нужные помощники.
-import { DATE_CATS, DATE_FILTERS, DEFAULT_CHEAP, catName, nextSaturday, listIdeas, sortIdeas, filterIdeas, pickRandom, parsePrice, cleanRating, fitSize, buildIdea, isVisited } from './date-logic.js';
+import { DATE_CATS, DATE_FILTERS, DEFAULT_CHEAP, catName, nextSaturday, listIdeas, sortIdeas, filterIdeas, pickRandom, parsePrice, cleanRating, fitSize, buildIdea, isVisited, newsFor } from './date-logic.js';
 
 // Значки (простые линии, как в остальном приложении)
 const ICONS = {
@@ -37,6 +37,14 @@ export function createDateUI(ctx) {
   const priceText = (p) => (p === null || p === undefined ? '' : p === 0 ? '0' : toInput(p)); // для поля ввода
   const priceLabel = (p) => (p === null || p === undefined ? '' : p === 0 ? 'бесплатно' : money(p)); // для экрана
   const who = () => localStorage.getItem('food-who') || ctx.settings().who[0];
+  // «Что нового от второй половинки»: нужно знать, кто сейчас держит этот телефон (имя помним в телефоне)
+  const meChosen = () => !!localStorage.getItem('food-who');
+  const seenAt = () => { // когда этот телефон в последний раз смотрел новости (первый раз — «сейчас», чтобы старые идеи не считались новыми)
+    let v = localStorage.getItem('dates-seen');
+    if (v === null) { v = String(Date.now()); localStorage.setItem('dates-seen', v); }
+    return Number(v);
+  };
+  const news = () => (meChosen() ? newsFor(listIdeas(ui.doc), who(), seenAt()) : { plans: [], added: [], total: 0 });
   // Ссылки в заметке делаем нажимаемыми (только http/https)
   const noteHtml = (t) => esc(t).replace(/(https?:\/\/[^\s<]+)/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">ссылка</a>`);
   // Сердечки: r закрашенных из 5
@@ -52,9 +60,10 @@ export function createDateUI(ctx) {
   }
 
   // ---------- Загрузка ----------
-  async function load() {
-    try { ui.doc = await store.getMeta('dates'); ui.error = false; } catch (e) { console.error('Вдвоём:', e); ui.error = true; }
-    ui.loaded = true;
+  // quiet — фоновое чтение ради красной точки «есть новое»: без связи молча остаёмся с тем, что было
+  async function load(quiet = false) {
+    try { ui.doc = await store.getMeta('dates'); ui.error = false; ui.loaded = true; }
+    catch (e) { if (quiet) return; console.error('Вдвоём:', e); ui.error = true; ui.loaded = true; }
     // Открыта карточка места, а второй человек что-то поменял или удалил: обновляем её (формы ввода не трогаем)
     if (sheet && sheet.type === 'view') { if (byId(sheet.id)) showSheet(); else closeSheet(); }
   }
@@ -85,6 +94,12 @@ export function createDateUI(ctx) {
         <button data-date="new">Добавить первую идею</button></div>`;
     }
     const hasPool = all.some((i) => !isVisited(i));
+    const names = ctx.settings().who || [];
+    const meCard = meChosen() ? '' : `<div class="card"><b>Кто пользуется этим телефоном?</b><p class="muted">Так мы покажем вам, что предложила вторая половинка.</p><div class="row">${names.map((n, k) => `<button type="button" class="secondary" data-date="me" data-v="${k}">${esc(n)}</button>`).join('')}</div></div>`;
+    const nw = news();
+    const newsLines = [...nw.plans.map((i) => `${esc(i.plannedBy)} предлагает: «${esc(i.title)}», ${esc(niceDate(i.planned))}`),
+      ...(nw.added.length ? [`Новые идеи (${nw.added.length}) от ${esc(nw.added[0].addedBy)}: ${nw.added.slice(0, 3).map((i) => `«${esc(i.title)}»`).join(', ')}${nw.added.length > 3 ? ' и другие' : ''}`] : [])];
+    const newsCard = nw.total ? `<div class="card news" role="status"><b>Новое от второй половинки</b>${newsLines.map((l) => `<div class="news-line">${l}</div>`).join('')}<button type="button" data-date="seen">Понятно</button></div>` : '';
     const cta = `<button type="button" class="date-cta" data-date="pick" ${hasPool ? '' : 'disabled'}>
       <span class="date-cta-ico">${svg('dice', 28)}</span>
       <span class="date-cta-txt"><b>Что делаем в субботу?</b><small>${hasPool ? 'Выберем случайную идею' : 'Везде были! Добавьте новую идею'}</small></span></button>`;
@@ -93,7 +108,7 @@ export function createDateUI(ctx) {
     const shown = sortIdeas(filterIdeas(all, ui.filter, cheapLimit()));
     const list = shown.length ? `<div class="card list">${shown.map(row).join('')}</div>`
       : '<div class="card empty"><p class="muted">Ничего не нашлось. Попробуйте другой фильтр.</p></div>';
-    return `${cta}${pills}${limitRow}${list}<button class="secondary wide" data-date="new">Добавить идею</button>`;
+    return `${meCard}${newsCard}${cta}${pills}${limitRow}${list}<button class="secondary wide" data-date="new">Добавить идею</button>`;
   }
 
   // ---------- Окно (шторка) ----------
@@ -161,7 +176,7 @@ export function createDateUI(ctx) {
     if (btn.disabled) return; btn.disabled = true; // защита от двойного нажатия
     try {
       const id = sheet.id || `d-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-      const fields = sheet.id ? r.idea : { ...r.idea, createdAt: Date.now(), visited: '', rating: 0, review: '', hasPhoto: false, planned: '', spent: false, deleted: false };
+      const fields = sheet.id ? r.idea : { ...r.idea, addedBy: who(), createdAt: Date.now(), visited: '', rating: 0, review: '', hasPhoto: false, planned: '', spent: false, deleted: false };
       closeSheet();
       await patch(id, fields);
     } catch (e) { console.error(e); alert('Не получилось сохранить. Попробуйте ещё раз.'); }
@@ -315,7 +330,7 @@ export function createDateUI(ctx) {
   async function goSaturday() {
     const id = sheet.id; const sat = nextSaturday(todayStr());
     closeSheet();
-    await patch(id, { planned: sat });
+    await patch(id, { planned: sat, plannedBy: who(), plannedAt: Date.now() }); // кто и когда предложил: второй человек увидит это в новостях
     toast(sat === todayStr() ? 'Идём сегодня!' : `Идём в субботу, ${niceDate(sat)}`);
   }
 
@@ -389,6 +404,12 @@ export function createDateUI(ctx) {
     else if (a === 'open') openView(id);
     else if (a === 'del') await removeIdea(id);
     else if (a === 'retry') { await load(); ctx.refresh(); }
+    else if (a === 'me') { // «Это мой телефон»
+      localStorage.setItem('food-who', (ctx.settings().who || [])[Number(el.dataset.v)] || ctx.settings().who[0]);
+      localStorage.setItem('dates-seen', String(Date.now()));
+      ctx.refresh();
+    }
+    else if (a === 'seen') { localStorage.setItem('dates-seen', String(Date.now())); ctx.refresh(); }
     return true;
   }
   // С клавиатуры: Enter и пробел на строке-кнопке (только когда фокус на самой строке)
@@ -436,5 +457,5 @@ export function createDateUI(ctx) {
   dlg.addEventListener('input', () => { const e = document.getElementById('d-error'); if (e) e.hidden = true; });
   dlg.addEventListener('close', () => { sheet = null; });
 
-  return { render, load, onClick, onKey, onChange };
+  return { render, load, onClick, onKey, onChange, news };
 }

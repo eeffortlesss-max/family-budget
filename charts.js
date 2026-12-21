@@ -30,7 +30,7 @@ function frame(series, mode, aria) {
   const slot = iw / series.length;
   let g = '';
   const ticks = minV < 0 ? [minV, 0, maxV] : [0, maxV / 2, maxV];
-  for (const t of ticks) g += `<line class="grid" x1="${PL}" x2="${W - PR}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text x="${PL - 4}" y="${(y(t) + 3).toFixed(1)}" text-anchor="end">${shortMoney(t)}</text>`;
+  for (const t of ticks) g += `<line class="grid" x1="${PL}" x2="${W - PR}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text class="ax" x="${PL - 4}" y="${(y(t) + 3).toFixed(1)}" text-anchor="end">${shortMoney(t)}</text>`;
   let bars = '';
   series.forEach((s, i) => {
     const cx = PL + slot * i + slot / 2;

@@ -1,7 +1,7 @@
 // Проверки расчётов «Вдвоём» (date-logic.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextSaturday, listIdeas, sortIdeas, filterIdeas, pickRandom, parsePrice, cleanRating, fitSize, buildIdea, isFree, isCheap } from '../date-logic.js';
+import { nextSaturday, listIdeas, sortIdeas, filterIdeas, pickRandom, parsePrice, cleanRating, fitSize, buildIdea, isFree, isCheap, newsFor } from '../date-logic.js';
 
 const idea = (id, extra = {}) => ({ id, title: id, price: null, visited: '', ...extra });
 
@@ -96,4 +96,22 @@ test('идея из черновика: название обязательно,
   assert.deepEqual(r.idea, { title: 'Парк', where: 'центр', price: 0, note: 'https://x.y', cat: 'nature' });
   assert.equal(buildIdea({ title: 'Кафе', price: '', cat: 'странная' }).idea.price, null);
   assert.equal(buildIdea({ title: 'Кафе', cat: 'странная' }).idea.cat, 'other');
+});
+
+test('новости: видно только чужое и только новее последнего просмотра', () => {
+  const list = [
+    idea('mine', { addedBy: 'Муж', createdAt: 500 }),                                   // моя идея — не новость
+    idea('theirs-old', { addedBy: 'Жена', createdAt: 100 }),                            // чужая, но уже смотрели
+    idea('theirs-new', { addedBy: 'Жена', createdAt: 900 }),                            // чужая новая идея
+    idea('plan', { addedBy: 'Муж', createdAt: 50, planned: '2026-12-26', plannedBy: 'Жена', plannedAt: 950 }), // чужое предложение на субботу
+    idea('my-plan', { planned: '2026-12-26', plannedBy: 'Муж', plannedAt: 960 }),       // моё предложение
+    idea('been', { visited: '2026-01-01', planned: '2026-01-01', plannedBy: 'Жена', plannedAt: 990 }), // уже были — не новость
+  ];
+  const n = newsFor(list, 'Муж', 200);
+  assert.deepEqual(n.plans.map((i) => i.id), ['plan']);
+  assert.deepEqual(n.added.map((i) => i.id), ['theirs-new']);
+  assert.equal(n.total, 2);
+  assert.equal(newsFor(list, 'Жена', 200).plans.map((i) => i.id).join(), 'my-plan'); // со стороны жены предлагал муж
+  assert.equal(newsFor(list, 'Муж', 2000).total, 0); // всё просмотрено
+  assert.equal(newsFor([idea('x', { createdAt: 999 })], 'Муж', 0).total, 0); // у идеи нет автора — не новость
 });

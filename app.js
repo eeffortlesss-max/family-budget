@@ -163,7 +163,8 @@ export async function start(store) {
     return [...cats.filter((c) => mandatory()[c]), ...cats.filter((c) => !mandatory()[c])];
   };
   // 600 + 'USD' -> «6 $»
-  const foreignText = (cents, cur) => esc(`${(cents / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 })}\u00A0${SYMBOL[cur] || cur}`);
+  // Сумма в чужой валюте (250 USD). В режиме «инкогнито» вместо цифр точки, как у обычных сумм.
+  const foreignText = (cents, cur) => esc(`${state.hide ? '••••' : (cents / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 })}\u00A0${SYMBOL[cur] || cur}`);
   const rateText = (kop) => (kop / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const daysAgo = (day) => (day ? Math.floor((Date.now() - new Date(`${day}T12:00:00`).getTime()) / 86400000) : 999);
   // Красная плашка-уведомление сверху (пропадает через 7 секунд или по нажатию)
@@ -211,6 +212,8 @@ export async function start(store) {
     settings: () => state.settings, refresh: () => render(),
   });
   const onDates = () => state.tab === 'savings' && state.sview === 'dates'; // сейчас открыт экран «Вдвоём»?
+  // Красная точка на вкладке «Копилка», если вторая половинка что-то предложила (меняем только значок, экран не перерисовываем)
+  const paintBadge = () => document.querySelector('#tabs [data-tab=savings]')?.classList.toggle('has-news', dates.news().total > 0);
 
   async function reload() {
     state.entries = await store.listEntries();
@@ -230,7 +233,8 @@ export async function start(store) {
       state.settings = { ...state.settings, categories: [...cats], utilities: true };
       await store.saveSettings(state.settings);
     }
-    if (onDates()) await dates.load(); // данные «Вдвоём» читаем, только когда экран открыт
+    if (onDates()) await dates.load(); // данные «Вдвоём» читаем сразу, когда экран открыт
+    else dates.load(true).then(paintBadge); // иначе в фоне, чтобы на вкладке была точка «есть новое»
     if (state.tab === 'food') await food.load(); // данные «Продуктов» читаем, только когда вкладка открыта
     // Пока человек печатает в поле (лимит, цель, настройки), экран не перерисовываем,
     // иначе набранный текст пропадёт, когда второй добавит запись. Данные уже обновлены.
@@ -335,7 +339,7 @@ export async function start(store) {
     const maxTop = a.top[0]?.spent || 1;
     const topRows = a.top.map((c) => `<div class="chart-row"><span><i class="mini">${iconFor(c.category)}</i> ${esc(c.category)}</span><div class="bar"><i style="width:${Math.round((c.spent / maxTop) * 100)}%"></i></div><span class="amt">${Math.round(c.share * 100)}%</span></div>`).join('');
     // В таблице суммы целыми и без валюты (она в заголовке), чтобы строка помещалась на узком экране
-    const whole = (cents) => Math.round(cents / 100).toLocaleString('ru-RU');
+    const whole = (cents) => (state.hide ? '••••' : Math.round(cents / 100).toLocaleString('ru-RU')); // в «инкогнито» цифры скрыты
     const table = rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${whole(r.income)}</td><td>${whole(r.expense)}</td><td class="${r.left < 0 ? 'negative' : ''}">${whole(r.left)}</td></tr>`).join('');
     return `${head}
       <h2>Доходы и расходы</h2>
@@ -411,7 +415,7 @@ export async function start(store) {
   }
 
   // Переключатель вверху «Копилки»: «Копилка» | «Вдвоём»
-  const sviewBar = () => `<div class="segbar" role="group" aria-label="Раздел">${[['savings', 'Копилка'], ['dates', 'Вдвоём']].map(([k, t]) => `<button type="button" class="${state.sview === k ? 'on' : ''}" data-sview="${k}" aria-pressed="${state.sview === k}">${t}</button>`).join('')}</div>`;
+  const sviewBar = () => `<div class="segbar" role="group" aria-label="Раздел">${[['savings', 'Копилка'], ['dates', 'Вдвоём']].map(([k, t]) => `<button type="button" class="${state.sview === k ? 'on' : ''}" data-sview="${k}" aria-pressed="${state.sview === k}">${t}${k === 'dates' && dates.news().total ? '<i class="news-dot" aria-label="есть новое"></i>' : ''}</button>`).join('')}</div>`;
   function savingsScreen() {
     if (state.sview === 'dates') return `${topOnly('Вдвоём', 'Куда сходим вместе')}${sviewBar()}${dates.render()}`;
     const sp = savingsProgress(state.entries, state.month, state.settings.goal);
@@ -522,6 +526,7 @@ export async function start(store) {
     if (focusSel) view.querySelector(focusSel)?.focus();
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
     fitText();
+    paintBadge();
     document.getElementById('add-btn').hidden = state.tab === 'food' || onDates(); // на «Продуктах» и «Вдвоём» плавающий «+» мешает (у них свои кнопки «добавить»)
   }
 

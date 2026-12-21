@@ -225,8 +225,43 @@ const SHOTS = process.env.SHOTS;
   await p.waitForFunction(() => document.querySelectorAll('.date-row').length === 3);
   ok(true, 'удаление из карточки (с подтверждением) работает');
 
+  console.log('Новости от второй половинки (два «телефона» — меняем имя в одном браузере)');
+  const names = (await store()).settings.who;
+  await p.evaluate(() => { localStorage.removeItem('food-who'); localStorage.removeItem('dates-seen'); });
+  await p.reload(); await p.waitForSelector('.hero'); await p.click('[data-tab=savings]'); await p.click('[data-sview=dates]'); await p.waitForSelector('.date-cta');
+  ok(await p.locator('[data-date=me]').count() === 2, 'пока неизвестно, чей телефон: спрашиваем «Кто пользуется этим телефоном?»');
+  await p.click(`[data-date=me][data-v="0"]`);
+  ok(await p.evaluate(() => localStorage.getItem('food-who')) === names[0], 'выбранное имя запомнено в телефоне');
+  ok(await p.locator('[data-date=me]').count() === 0, 'после выбора вопрос пропал');
+  const t0 = await p.evaluate(() => Date.now());
+  await p.waitForTimeout(20);
+  await addIdea('Свидание на крыше', 'центр', '0', 'other');
+  await p.click('.date-cta'); await openDlg(); await p.waitForSelector('.pick-card');
+  const offered = await p.innerText('.pick-card .mid');
+  await p.click('[data-sheet-date=go]'); await closed();
+  const planRec = Object.values(await items()).find((v) => v.title === offered);
+  ok(planRec.plannedBy === names[0] && planRec.plannedAt >= t0 && planRec.planned, 'в идее записано, кто и когда предложил субботу');
+  ok(await p.locator('.card.news').count() === 0 && await p.locator('#tabs .has-news').count() === 0, 'самому предложившему «новостей» нет');
+  // «Второй телефон»: другое имя, последний просмотр — до наших действий
+  await p.evaluate(([n, t]) => { localStorage.setItem('food-who', n); localStorage.setItem('dates-seen', String(t - 1)); }, [names[1], t0]);
+  await p.reload(); await p.waitForSelector('.hero');
+  await p.waitForSelector('#tabs [data-tab=savings].has-news', { timeout: 5000 });
+  ok(true, 'у второго на вкладке «Копилка» красная точка «есть новое» (экран «Вдвоём» не открывали)');
+  await p.click('[data-tab=savings]'); await p.click('[data-sview=dates]'); await p.waitForSelector('.card.news');
+  const newsText = await p.innerText('.card.news');
+  ok(newsText.includes(names[0]) && newsText.includes('предлагает') && newsText.includes(offered), `карточка: «${names[0]} предлагает: ${offered}»`);
+  ok(newsText.includes('Свидание на крыше') || offered === 'Свидание на крыше', 'новая идея тоже в новостях');
+  ok(await p.locator('.news-dot').count() === 1, 'в переключателе «Вдвоём» тоже точка');
+  await shot('13-news-390');
+  await p.click('[data-date=seen]');
+  ok(await p.locator('.card.news').count() === 0 && await p.locator('#tabs .has-news').count() === 0, '«Понятно» убирает карточку и точку');
+  await p.reload(); await p.waitForSelector('.hero'); await p.waitForTimeout(300);
+  ok(await p.locator('#tabs .has-news').count() === 0, 'после перезапуска новости не возвращаются');
+  await p.evaluate((n) => localStorage.setItem('food-who', n), names[0]);
+  await p.click('[data-tab=savings]'); await p.click('[data-sview=dates]'); await p.waitForSelector('.date-row');
+
   console.log('Все места посещены');
-  for (const t of ['Парк у реки', 'Кафе-мороженое']) {
+  for (const t of ['Парк у реки', 'Кафе-мороженое', 'Свидание на крыше']) {
     await rows().filter({ hasText: t }).click(); await openDlg();
     await p.click('[data-sheet-date=been]'); await p.waitForSelector('#d-file', { state: 'attached' });
     await p.click('.heart[data-v="5"]'); await p.click('[data-sheet-date=save-been]'); await closed();

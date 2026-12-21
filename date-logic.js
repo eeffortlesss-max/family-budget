@@ -66,6 +66,15 @@ export function pickRandom(list, skipIds = [], rnd = Math.random) {
   return pool[k];
 }
 
+// Что нового от второго человека с момента seen (время в миллисекундах). me — моё имя.
+// plans — места, которые он выбрал на субботу («Идём!»); added — новые идеи, которые он добавил.
+export function newsFor(list, me, seen) {
+  const other = (name) => !!name && name !== me;
+  const plans = list.filter((i) => !isVisited(i) && i.planned && other(i.plannedBy) && (i.plannedAt || 0) > seen);
+  const added = list.filter((i) => other(i.addedBy) && (i.createdAt || 0) > seen && !plans.includes(i));
+  return { plans, added, total: plans.length + added.length };
+}
+
 // Цена из поля ввода: '' -> null (не знаем), '0' -> 0 (бесплатно), '150,5' -> 15050 копеек, мусор -> NaN
 export function parsePrice(text) {
   const clean = String(text ?? '').trim().replace(/\s/g, '').replace(',', '.');
