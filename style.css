@@ -518,8 +518,9 @@ body.incognito #view input[inputmode=decimal] { filter: blur(7px); }
 .date-cta-txt b { font-size: 18px; overflow-wrap: anywhere; }
 .date-cta-txt small { font-size: 14px; font-weight: 500; opacity: .85; }
 /* Фильтры-«таблетки»: переносятся на вторую строку, полос прокрутки нет */
-.date-pills { margin: 0 0 14px; }
-.date-pills .chip-btn { padding: 8px 14px; }
+/* Фильтры: одна строка; если экран узкий, полосу можно подвинуть пальцем (полосы прокрутки не видно) */
+.date-pills { margin: 0 0 14px; flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding-bottom: 2px; }
+.date-pills .chip-btn { flex: none; padding: 8px 9px; font-size: 14px; }
 /* Строка места: справа внизу сердечки и значок фото */
 .date-tail { grid-column: 3; grid-row: 2; justify-self: end; display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .date-row .has-photo { display: flex; }
@@ -554,3 +555,5 @@ body.incognito #view input[inputmode=decimal] { filter: blur(7px); }
 .spent { margin: 8px 0 12px; }
 /* Режим «инкогнито»: цена в поле окна тоже размыта */
 body.incognito #date-dialog input[inputmode=decimal] { filter: blur(7px); }
+/* Совсем узкий экран (320 px): таблетки чуть меньше, чтобы все пять фильтров были на виду */
+@media (max-width: 360px) { .date-pills { gap: 4px; } .date-pills .chip-btn { padding: 8px 5px; font-size: 13px; } }

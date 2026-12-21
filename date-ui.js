@@ -106,7 +106,7 @@ export function createDateUI(ctx) {
 
   function showSheet() {
     const s = sheet; if (!s) return;
-    sheetEl.innerHTML = s.type === 'idea' ? ideaSheet() : s.type === 'been' ? beenSheet() : s.type === 'pick' ? pickSheet() : viewSheet();
+    sheetEl.innerHTML = s.type === 'idea' ? ideaSheet() : s.type === 'been' ? beenSheet() : s.type === 'pick' ? pickSheet() : s.type === 'expense' ? expenseSheet() : viewSheet();
     if (!dlg.open) {
       dlg.showModal();
       document.getElementById('date-top')?.focus({ preventScroll: true }); // чтобы на телефоне сразу не вылезла клавиатура
@@ -168,7 +168,16 @@ export function createDateUI(ctx) {
   }
 
   // --- Карточка места ---
-  function openView(id) { if (!byId(id)) return; sheet = { type: 'view', id }; showSheet(); }
+  function openView(id) {
+    if (!byId(id)) return;
+    sheet = { type: 'view', id }; showSheet();
+    verifySpent(id);
+  }
+  // Если запись расхода удалили в бюджете, снова показываем кнопку «Записать расход»
+  async function verifySpent(id) {
+    if (!byId(id)?.spent) return;
+    try { if (!(await store.getEntry(`date-${id}`))) await patch(id, { spent: false }); } catch (e) { /* нет связи — оставляем как есть */ }
+  }
   function viewSheet() {
     const i = byId(sheet.id);
     const sub = [catName(i.cat), i.where].filter(Boolean).map(esc).join(' · ');
@@ -179,7 +188,7 @@ export function createDateUI(ctx) {
         ${i.review ? `<p class="review">${esc(i.review)}</p>` : ''}
         ${i.hasPhoto ? '<div id="d-photo-wait" class="muted">Загружаю фото…</div><img id="d-photo-img" class="date-photo" alt="Фото с места" hidden>' : ''}</div>`;
     }
-    const spent = i.price > 0 && isVisited(i)
+    const spent = i.price !== 0 && isVisited(i)
       ? (i.spent ? '<div class="ok-text center spent">✓ Расход записан в бюджет</div>' : '<button type="button" class="wide" data-sheet-date="expense">Записать расход</button>') : '';
     const main = isVisited(i)
       ? `${spent}<button type="button" class="secondary wide" data-sheet-date="been">Изменить отметку</button><button type="button" class="secondary wide" data-sheet-date="unbeen">Вернуть в «Хочу»</button>`
@@ -310,16 +319,40 @@ export function createDateUI(ctx) {
     toast(sat === todayStr() ? 'Идём сегодня!' : `Идём в субботу, ${niceDate(sat)}`);
   }
 
-  // --- Расход в бюджет ---
-  async function addExpense() {
-    const i = byId(sheet.id); if (!i || !(i.price > 0)) return;
-    const btn = dlg.querySelector('[data-sheet-date="expense"]'); if (btn) { if (btn.disabled) return; btn.disabled = true; }
+  // --- Расход в бюджет: спрашиваем, сколько потратили на самом деле, и категорию ---
+  // Категория по умолчанию: «развлечения», иначе «другое», иначе первая
+  function guessCat() {
     const cats = ctx.settings().categories || [];
-    const category = cats.find((c) => /развлеч/i.test(c)) || cats.find((c) => /друг/i.test(c)) || cats[0] || 'другое';
-    // Номер записи привязан к месту: сколько ни нажимай, расход будет один
-    await store.addEntry({ id: `date-${i.id}`, type: 'expense', amount: i.price, category, who: who(), date: i.visited || todayStr(), note: i.title });
-    await patch(i.id, { spent: true });
-    toast('Расход записан в бюджет');
+    return cats.find((c) => /развлеч/i.test(c)) || cats.find((c) => /друг/i.test(c)) || cats[0] || 'другое';
+  }
+  function openExpense() {
+    const i = byId(sheet.id); if (!i) return;
+    sheet = { type: 'expense', id: i.id, draft: { sum: priceText(i.price), cat: guessCat() } };
+    showSheet();
+  }
+  function expenseSheet() {
+    const i = byId(sheet.id); const d = sheet.draft;
+    const cats = ctx.settings().categories || [];
+    return `<h2>Записать расход</h2><div class="muted center">${esc(i.title)}</div>
+      <label class="field">Сколько потратили (${cur()})<input id="d-sum" inputmode="decimal" autocomplete="off" value="${esc(d.sum)}"></label>
+      <label class="field">Категория<select id="d-expcat">${cats.map((c) => `<option ${c === d.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <div class="muted hint">Запись появится в «Бюджете» с датой «были» и названием места.</div>
+      ${errLine}${actions('save-expense', 'Записать')}`;
+  }
+  async function saveExpense() {
+    const i = byId(sheet.id); if (!i) { closeSheet(); return; }
+    const amount = parsePrice(val('d-sum'));
+    if (amount === null || Number.isNaN(amount) || amount <= 0) { showErr('Введите сумму больше нуля, например 150'); return; }
+    const btn = dlg.querySelector('[data-sheet-date="save-expense"]');
+    if (btn.disabled) return; btn.disabled = true; // защита от двойного нажатия
+    const category = val('d-expcat') || guessCat();
+    try {
+      // Номер записи привязан к месту: сколько ни нажимай, расход будет один
+      await store.addEntry({ id: `date-${i.id}`, type: 'expense', amount, category, who: who(), date: i.visited || todayStr(), note: i.title });
+      closeSheet();
+      await patch(i.id, { spent: true });
+      toast('Расход записан в бюджет');
+    } catch (e) { console.error(e); btn.disabled = false; showErr('Не получилось записать. Попробуйте ещё раз.'); }
   }
 
   // --- Удаление (с возможностью вернуть) ---
@@ -348,7 +381,11 @@ export function createDateUI(ctx) {
     const a = el.dataset.date; const id = el.dataset.id;
     if (a === 'new') openIdea(null);
     else if (a === 'pick') openPick();
-    else if (a === 'filter') { ui.filter = el.dataset.v; ctx.refresh(); }
+    else if (a === 'filter') {
+      ui.filter = el.dataset.v; ctx.refresh();
+      const box = document.querySelector('.date-pills'); const on = box && box.querySelector('.on'); // полоса таблеток могла сдвинуться: показываем выбранную
+      if (on) box.scrollLeft = Math.max(0, on.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft - 12);
+    }
     else if (a === 'open') openView(id);
     else if (a === 'del') await removeIdea(id);
     else if (a === 'retry') { await load(); ctx.refresh(); }
@@ -384,7 +421,8 @@ export function createDateUI(ctx) {
     else if (a === 'pick-photo') document.getElementById('d-file').click();
     else if (a === 'drop-photo') { sheet.draft.photo = null; paintPhoto(); }
     else if (a === 'save-been') await saveBeen();
-    else if (a === 'expense') await addExpense();
+    else if (a === 'expense') openExpense();
+    else if (a === 'save-expense') await saveExpense();
     else if (a === 'unbeen') { const id = sheet.id; await patch(id, { visited: '', rating: 0, review: '' }); }
     else if (a === 'unplan') await patch(sheet.id, { planned: '' });
     else if (a === 'delete') { const i = byId(sheet.id); if (i && confirm(`Удалить идею «${i.title}»?`)) { const id = sheet.id; closeSheet(); await removeIdea(id); } }
@@ -394,6 +432,8 @@ export function createDateUI(ctx) {
   dlg.addEventListener('change', (ev) => { if (ev.target.id === 'd-file') { onFile(ev.target.files[0]); ev.target.value = ''; } });
   // Поле, в которое нажали, прокручиваем в видимую часть (клавиатура на телефоне)
   dlg.addEventListener('focusin', (ev) => { setTimeout(() => ev.target.scrollIntoView?.({ block: 'nearest' }), 300); });
+  // Как только человек начал исправлять ввод, красная подсказка об ошибке пропадает
+  dlg.addEventListener('input', () => { const e = document.getElementById('d-error'); if (e) e.hidden = true; });
   dlg.addEventListener('close', () => { sheet = null; });
 
   return { render, load, onClick, onKey, onChange };
