@@ -75,6 +75,17 @@ export function newsFor(list, me, seen) {
   return { plans, added, total: plans.length + added.length };
 }
 
+// Имя второй половинки: из двух имён в настройках берём то, что не моё
+export const otherName = (names, me) => (names || []).find((n) => n && n !== me) || '';
+
+// Текст уведомления. Цены в нём нет специально: уведомление идёт через внешний сервис.
+// kind: 'plan' (выбрали субботу), 'idea' (новая идея), 'test' (проверка). niceDate — как в приложении («26 дек»).
+export function notifyText(kind, who, idea, niceDate) {
+  if (kind === 'plan') return { title: `Вдвоём: ${who} предлагает`, message: `«${idea.title}»${idea.planned ? `, ${niceDate(idea.planned)}` : ''}` };
+  if (kind === 'idea') return { title: `Вдвоём: новая идея от ${who}`, message: `«${idea.title}»` };
+  return { title: 'Вдвоём: проверка', message: 'Уведомления работают. Это пробное сообщение.' };
+}
+
 // Цена из поля ввода: '' -> null (не знаем), '0' -> 0 (бесплатно), '150,5' -> 15050 копеек, мусор -> NaN
 export function parsePrice(text) {
   const clean = String(text ?? '').trim().replace(/\s/g, '').replace(',', '.');

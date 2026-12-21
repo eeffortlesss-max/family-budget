@@ -1,7 +1,7 @@
 // Проверки расчётов «Вдвоём» (date-logic.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextSaturday, listIdeas, sortIdeas, filterIdeas, pickRandom, parsePrice, cleanRating, fitSize, buildIdea, isFree, isCheap, newsFor } from '../date-logic.js';
+import { nextSaturday, listIdeas, sortIdeas, filterIdeas, pickRandom, parsePrice, cleanRating, fitSize, buildIdea, isFree, isCheap, newsFor, otherName, notifyText } from '../date-logic.js';
 
 const idea = (id, extra = {}) => ({ id, title: id, price: null, visited: '', ...extra });
 
@@ -114,4 +114,17 @@ test('новости: видно только чужое и только нов�
   assert.equal(newsFor(list, 'Жена', 200).plans.map((i) => i.id).join(), 'my-plan'); // со стороны жены предлагал муж
   assert.equal(newsFor(list, 'Муж', 2000).total, 0); // всё просмотрено
   assert.equal(newsFor([idea('x', { createdAt: 999 })], 'Муж', 0).total, 0); // у идеи нет автора — не новость
+});
+
+test('имя второй половинки и текст уведомления (цены в нём нет)', () => {
+  assert.equal(otherName(['Муж', 'Жена'], 'Муж'), 'Жена');
+  assert.equal(otherName(['Муж', 'Жена'], 'Жена'), 'Муж');
+  assert.equal(otherName(['Муж', 'Жена'], 'Кто-то'), 'Муж');
+  assert.equal(otherName([], 'Муж'), '');
+  const nd = (d) => `дата ${d}`;
+  const plan = notifyText('plan', 'Муж', { title: 'Парк', planned: '2026-12-26', price: 99999 }, nd);
+  assert.deepEqual(plan, { title: 'Вдвоём: Муж предлагает', message: '«Парк», дата 2026-12-26' });
+  assert.ok(!/99999|999/.test(JSON.stringify(plan)));
+  assert.equal(notifyText('idea', 'Жена', { title: 'Кино' }, nd).message, '«Кино»');
+  assert.match(notifyText('test', 'Муж', {}, nd).title, /проверка/);
 });

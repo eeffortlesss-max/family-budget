@@ -210,6 +210,7 @@ export async function start(store) {
   const dates = createDateUI({
     store, esc, money: realMoney, icon, toInput, todayStr, niceDate,
     settings: () => state.settings, refresh: () => render(),
+    familyCode: () => store.currentUser?.()?.familyCode || null, // есть только в облачной версии
   });
   const onDates = () => state.tab === 'savings' && state.sview === 'dates'; // сейчас открыт экран «Вдвоём»?
   // Красная точка на вкладке «Копилка», если вторая половинка что-то предложила (меняем только значок, экран не перерисовываем)

@@ -561,5 +561,12 @@ body.incognito svg.chart .ax, body.incognito svg.chart .val { visibility: hidden
 .news-dot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: #E8554E; vertical-align: middle; }
 .card.news { border-color: var(--accent); }
 .card.news .news-line { margin: 6px 0 10px; overflow-wrap: anywhere; }
+/* Уведомления на телефон (ntfy) */
+.card.notify summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.card.notify .steps { margin: 8px 0 14px; padding-left: 22px; } .card.notify .steps li { margin-bottom: 6px; }
+.card.notify .code { overflow-wrap: anywhere; user-select: all; }
+.date-link { display: flex; align-items: center; justify-content: center; min-height: 48px; margin-bottom: 10px; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+.check-row { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 8px 0; }
+.check-row input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
 /* Совсем узкий экран (320 px): таблетки чуть меньше, чтобы все пять фильтров были на виду */
 @media (max-width: 360px) { .date-pills { gap: 4px; } .date-pills .chip-btn { padding: 8px 5px; font-size: 13px; } }

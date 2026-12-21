@@ -2,7 +2,7 @@
 // Расчёты берём из date-logic.js, данные — из хранилища (store.getMeta / patchMeta, ключ 'dates').
 // Фото лежат отдельно, каждое в своём ключе 'date-photo-<номер идеи>', чтобы не раздувать главный документ.
 // app.js создаёт этот экран одной строкой (createDateUI) и передаёт нужные помощники.
-import { DATE_CATS, DATE_FILTERS, DEFAULT_CHEAP, catName, nextSaturday, listIdeas, sortIdeas, filterIdeas, pickRandom, parsePrice, cleanRating, fitSize, buildIdea, isVisited, newsFor } from './date-logic.js';
+import { DATE_CATS, DATE_FILTERS, DEFAULT_CHEAP, catName, nextSaturday, listIdeas, sortIdeas, filterIdeas, pickRandom, parsePrice, cleanRating, fitSize, buildIdea, isVisited, newsFor, otherName, notifyText } from './date-logic.js';
 
 // Значки (простые линии, как в остальном приложении)
 const ICONS = {
@@ -27,7 +27,7 @@ export function createDateUI(ctx) {
   const { store, esc, money, toInput, todayStr, niceDate } = ctx;
 
   // Всё, что экран помнит: фильтр, последние данные, уже загруженные фото, что уже показывали в «Другую»
-  const ui = { filter: 'all', doc: {}, loaded: false, error: false, photos: {}, skip: [] };
+  const ui = { filter: 'all', doc: {}, loaded: false, error: false, photos: {}, skip: [], topic: null, notifyOpen: false };
   let sheet = null; // что открыто в окне: { type: 'idea' | 'view' | 'been' | 'pick', id, draft }
 
   // ---------- Помощники ----------
@@ -64,8 +64,51 @@ export function createDateUI(ctx) {
   async function load(quiet = false) {
     try { ui.doc = await store.getMeta('dates'); ui.error = false; ui.loaded = true; }
     catch (e) { if (quiet) return; console.error('Вдвоём:', e); ui.error = true; ui.loaded = true; }
+    ensureTopic(); // имя подписки для уведомлений (только в облачной версии)
     // Открыта карточка места, а второй человек что-то поменял или удалил: обновляем её (формы ввода не трогаем)
     if (sheet && sheet.type === 'view') { if (byId(sheet.id)) showSheet(); else closeSheet(); }
+  }
+
+  // ---------- Уведомления второй половинке (бесплатный сервис ntfy.sh) ----------
+  // У каждого из двоих своё секретное «имя подписки» (из кода семьи и имени). Телефон подписывается на своё,
+  // а когда мы что-то предлагаем, приложение отправляет сообщение на имя подписки второго.
+  const cloudCode = () => (ctx.familyCode && ctx.familyCode()) || null; // кода семьи нет в версии «только на этом телефоне»
+  async function topicFor(code, name) {
+    const bytes = new TextEncoder().encode(`${code}|${name}`);
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    return 'fbd-' + [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 20);
+  }
+  async function ensureTopic() {
+    const code = cloudCode();
+    if (!code || !meChosen() || ui.topic) return;
+    try { ui.topic = await topicFor(code, who()); ctx.refresh(); } catch (e) { /* нет шифрования в браузере — уведомлений не будет, остальное работает */ }
+  }
+  const notifyOn = () => localStorage.getItem('dates-notify') !== '0'; // можно выключить галочкой
+  // Отправить сообщение. toMe — себе (для проверки). Ничего не ломает: нет связи — просто тихо не отправится.
+  async function sendNotify(kind, idea, toMe = false) {
+    try {
+      const code = cloudCode();
+      if (!code || !meChosen() || (!toMe && !notifyOn())) return false;
+      const target = toMe ? who() : otherName(ctx.settings().who, who());
+      if (!target) return false;
+      const text = notifyText(kind, who(), idea || {}, niceDate);
+      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 8000);
+      const res = await fetch('https://ntfy.sh/', { method: 'POST', signal: ctl.signal, body: JSON.stringify({ topic: await topicFor(code, target), title: text.title, message: text.message, tags: ['heart'], click: location.origin + location.pathname }) });
+      clearTimeout(timer);
+      return res.ok;
+    } catch (e) { return false; }
+  }
+  // Карточка «Уведомления на телефон» внизу экрана (только когда есть облако и известно, чей телефон)
+  function notifyCard() {
+    if (!ui.topic || !meChosen()) return '';
+    const link = `ntfy://ntfy.sh/${ui.topic}`;
+    return `<details class="card notify" ${ui.notifyOpen ? 'open' : ''}><summary data-date="fold">Уведомления на телефон</summary>
+      <p class="muted">Чтобы вторая половинка узнавала сразу, даже когда приложение закрыто, нужно бесплатное приложение «ntfy». На каждом телефоне:</p>
+      <ol class="steps"><li>Установите «ntfy» из App Store или Google Play.</li><li>Нажмите «Подключить уведомления». Если не открылось, в ntfy нажмите «+» и впишите имя: <b class="code">${esc(ui.topic)}</b></li><li>Нажмите «Проверить»: на этот телефон придёт пробное сообщение.</li></ol>
+      <a class="date-link" href="${esc(link)}">Подключить уведомления</a>
+      <div class="row"><button type="button" class="secondary" data-date="ntfy-copy">Скопировать имя</button><button type="button" class="secondary" data-date="ntfy-test">Проверить</button></div>
+      <label class="check-row"><input type="checkbox" id="d-notify" ${notifyOn() ? 'checked' : ''}><span>Сообщать второй половинке</span></label>
+      <p class="muted">Текст уведомления идёт через бесплатный сервис ntfy.sh, цен в нём нет. Имя подписки секретное: не показывайте его посторонним.</p></details>`;
   }
 
   // ---------- Экран ----------
@@ -108,7 +151,7 @@ export function createDateUI(ctx) {
     const shown = sortIdeas(filterIdeas(all, ui.filter, cheapLimit()));
     const list = shown.length ? `<div class="card list">${shown.map(row).join('')}</div>`
       : '<div class="card empty"><p class="muted">Ничего не нашлось. Попробуйте другой фильтр.</p></div>';
-    return `${meCard}${newsCard}${cta}${pills}${limitRow}${list}<button class="secondary wide" data-date="new">Добавить идею</button>`;
+    return `${meCard}${newsCard}${cta}${pills}${limitRow}${list}<button class="secondary wide" data-date="new">Добавить идею</button>${notifyCard()}`;
   }
 
   // ---------- Окно (шторка) ----------
@@ -175,10 +218,12 @@ export function createDateUI(ctx) {
     const btn = dlg.querySelector('[data-sheet-date="save-idea"]');
     if (btn.disabled) return; btn.disabled = true; // защита от двойного нажатия
     try {
+      const isNew = !sheet.id;
       const id = sheet.id || `d-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
       const fields = sheet.id ? r.idea : { ...r.idea, addedBy: who(), createdAt: Date.now(), visited: '', rating: 0, review: '', hasPhoto: false, planned: '', spent: false, deleted: false };
       closeSheet();
       await patch(id, fields);
+      if (isNew) sendNotify('idea', { title: fields.title }); // новая идея: сообщаем второй половинке (правка — нет)
     } catch (e) { console.error(e); alert('Не получилось сохранить. Попробуйте ещё раз.'); }
   }
 
@@ -331,6 +376,7 @@ export function createDateUI(ctx) {
     const id = sheet.id; const sat = nextSaturday(todayStr());
     closeSheet();
     await patch(id, { planned: sat, plannedBy: who(), plannedAt: Date.now() }); // кто и когда предложил: второй человек увидит это в новостях
+    sendNotify('plan', { title: byId(id)?.title || '', planned: sat }); // и сразу уведомление на его телефон
     toast(sat === todayStr() ? 'Идём сегодня!' : `Идём в субботу, ${niceDate(sat)}`);
   }
 
@@ -407,8 +453,13 @@ export function createDateUI(ctx) {
     else if (a === 'me') { // «Это мой телефон»
       localStorage.setItem('food-who', (ctx.settings().who || [])[Number(el.dataset.v)] || ctx.settings().who[0]);
       localStorage.setItem('dates-seen', String(Date.now()));
-      ctx.refresh();
+      ctx.refresh(); ensureTopic();
     }
+    else if (a === 'fold') { const d = el.closest('details'); setTimeout(() => { ui.notifyOpen = d.open; }, 0); }
+    else if (a === 'ntfy-copy') {
+      try { await navigator.clipboard.writeText(ui.topic); toast('Имя скопировано'); } catch (e) { toast('Не получилось скопировать: перепишите имя вручную'); }
+    }
+    else if (a === 'ntfy-test') { toast((await sendNotify('test', {}, true)) ? 'Пробное уведомление отправлено' : 'Не получилось отправить. Проверьте интернет'); }
     else if (a === 'seen') { localStorage.setItem('dates-seen', String(Date.now())); ctx.refresh(); }
     return true;
   }
@@ -419,6 +470,7 @@ export function createDateUI(ctx) {
   }
   // «Считать дёшевым до»: запоминаем в общем документе, чтобы у обоих было одинаково
   async function onChange(ev) {
+    if (ev.target.id === 'd-notify') { localStorage.setItem('dates-notify', ev.target.checked ? '1' : '0'); return true; }
     if (ev.target.id !== 'd-limit') return false;
     const v = parsePrice(ev.target.value);
     if (v === null || Number.isNaN(v) || v <= 0) { ev.target.value = toInput(cheapLimit()); return true; } // не число — возвращаем прежнее
