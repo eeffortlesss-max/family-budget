@@ -570,3 +570,9 @@ body.incognito svg.chart .ax, body.incognito svg.chart .val { visibility: hidden
 .check-row input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
 /* Совсем узкий экран (320 px): таблетки чуть меньше, чтобы все пять фильтров были на виду */
 @media (max-width: 360px) { .date-pills { gap: 4px; } .date-pills .chip-btn { padding: 8px 5px; font-size: 13px; } }
+
+/* Вставка СМС от банка в окне записи */
+.sms-box { display: grid; gap: 8px; margin: 0 0 14px; }
+.sms-box button { width: 100%; }
+.sms-box textarea { width: 100%; box-sizing: border-box; min-height: 84px; font: inherit; color: var(--text); background: var(--soft); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; resize: vertical; }
+.sms-box[hidden] { display: none; } /* иначе display:grid перебивает атрибут hidden */

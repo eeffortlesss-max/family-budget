@@ -4,6 +4,7 @@ import { incomeExpenseChart, balanceChart } from './charts.js';
 import { createLocalStore } from './store.js';
 import { createFoodUI } from './food-ui.js';
 import { createDateUI } from './date-ui.js';
+import { parseSmsAll } from './sms-logic.js';
 
 const TYPE_NAMES = { expense: 'Трата', income: 'Доход', saving: 'Накопление' };
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -787,6 +788,42 @@ export async function start(store) {
   typeSeg.addEventListener('pointerdown', () => { hadFocus = document.activeElement === amountEl; });
   typeSeg.addEventListener('mousedown', (ev) => { if (document.activeElement === amountEl) ev.preventDefault(); });
   typeSeg.addEventListener('change', () => { if (hadFocus) amountEl.focus(); hadFocus = false; });
+  // ---- Вставка СМС от банка (sms-logic.js разбирает текст) ----
+  const smsBox = document.getElementById('sms-box'); const smsText = document.getElementById('sms-text'); const smsHint = document.getElementById('sms-hint');
+  const say = (t, bad) => { smsHint.hidden = !t; smsHint.textContent = t || ''; smsHint.classList.toggle('error', !!bad); };
+  // Показать/спрятать блок и очистить его
+  function resetSms(show) { smsBox.hidden = !show; smsText.hidden = true; smsText.value = ''; say(''); }
+  // Заполняет форму по первому понятному СМС. Возвращает true, если получилось.
+  function applySms(text) {
+    const list = parseSmsAll(text);
+    if (!list.length) { say('Не понял это сообщение. Введите сумму вручную.', true); return false; }
+    const s = list[0]; const base = state.settings.currency;
+    const type = s.kind === 'income' ? 'income' : 'expense';
+    document.querySelector(`input[name=type][value=${type}]`).checked = true; syncCat();
+    let warn = '';
+    const smsCur = s.cur === 'RUB' && base === 'PRB' ? 'PRB' : s.cur; // в СМС Агропромбанка «RUB» — это приднестровский рубль
+    if (smsCur && smsCur !== base) {
+      if ([...curEl.options].some((o) => o.value === smsCur)) curEl.value = smsCur; else warn = ` В СМС валюта ${smsCur}, а курса для неё нет: проверьте сумму.`;
+    } else curEl.value = base;
+    amountEl.value = toInput(s.amount); errEl.hidden = true; showEquivalent();
+    document.getElementById('note').value = s.kind === 'cash' ? 'Снятие наличных' : s.kind === 'income' ? (s.from ? `от ${s.from}` : 'Пополнение карты') : '';
+    if (s.kind === 'cash' && [...document.getElementById('category').options].some((o) => o.value === 'другое')) document.getElementById('category').value = 'другое';
+    // Банк иногда присылает два СМС на одно пополнение (перевод + «пополнение счёта»). Предупреждаем, если такая запись уже есть.
+    const day = document.getElementById('date').value;
+    const dup = warn === '' && state.entries.some((e) => e.type === type && e.date === day && e.amount === s.amount);
+    const kindName = { expense: 'Трата', cash: 'Снятие наличных', income: 'Доход' }[s.kind];
+    say(`${kindName}: ${money(s.amount).replace(/&nbsp;/g, ' ')}. ${type === 'expense' ? 'Выберите категорию и сохраните.' : 'Проверьте и сохраните.'}${list.length > 1 ? ` В тексте было СМС: ${list.length}, взял первое, остальные вставьте по очереди.` : ''}${dup ? ' Похоже, такая запись за сегодня уже есть: не дубль ли?' : ''}${warn}`, dup || !!warn);
+    return true;
+  }
+  // Кнопка: берём текст из буфера (iPhone спросит «Вставить»), если не вышло — показываем поле, куда можно вставить вручную
+  document.getElementById('sms-btn').addEventListener('click', async () => {
+    let t = '';
+    try { t = await navigator.clipboard.readText(); } catch (e) { /* нет доступа к буферу */ }
+    if (t && applySms(t)) { smsText.hidden = true; return; }
+    smsText.hidden = false; smsText.focus();
+    if (t) say('В буфере не СМС банка. Вставьте текст сюда.', true); else say('Вставьте текст СМС в поле ниже.');
+  });
+  smsText.addEventListener('input', () => { if (smsText.value.trim()) applySms(smsText.value); else say(''); });
   function openAdd() {
     if (!state.settings.currency) { state.tab = 'settings'; render(); return; }
     editingId = null; editOrig = null;
@@ -795,6 +832,7 @@ export async function start(store) {
     document.getElementById('date').value = defaultDate();
     amountEl.value = ''; errEl.hidden = true; document.getElementById('note').value = '';
     fillCurrencies(); showEquivalent();
+    resetSms(true);
     document.querySelector('input[name=type][value=expense]').checked = true; // каждый раз начинаем с «Трата»
     syncCat();
     dlg.showModal();
@@ -807,6 +845,7 @@ export async function start(store) {
     editingId = id;
     editOrig = { cur: e.origCur || '', typed: e.origCur ? e.origAmount : e.amount, rate: e.rate || 0, amount: e.amount };
     titleEl.textContent = 'Изменить запись'; delBtn.hidden = false;
+    resetSms(false); // у старой записи вставка СМС не нужна
     fillLists(e.type === 'expense' ? e.category : undefined, e.who); // «Доход»/«Накопление» в список трат не добавляем
     document.getElementById('category').value = e.category;
     document.getElementById('who').value = e.who;

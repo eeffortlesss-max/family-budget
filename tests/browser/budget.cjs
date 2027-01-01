@@ -40,11 +40,15 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   const openCat = async (name) => { const d = await p.$(`details[data-cat="${name}"]`); if (!(await d.evaluate((e) => e.open))) await p.click(`summary[data-cat-sum="${name}"]`); };
   const heroText = async () => (await text('.hero')).replace(/\u00A0/g, ' ');
 
-  await p.waitForFunction(() => /25,90/.test(document.querySelector('.rates-card')?.textContent.replace(/\u00A0/g, ' ') || ''));
-  ok(true, 'цена А-95 25,90 подтянулась из fuel.json сама');
+  // Цену бензина бот меняет раз в час, поэтому ждём ту, что сейчас лежит в fuel.json (а не зашитую в тест)
+  const FUEL = (JSON.parse(fs.readFileSync(path.join(root, 'fuel.json'), 'utf8')).a95 / 100).toFixed(2).replace('.', ',');
+  await p.waitForFunction((f) => new RegExp(f).test(document.querySelector('.rates-card')?.textContent.replace(/\u00A0/g, ' ') || ''), FUEL);
+  ok(true, `цена А-95 ${FUEL} подтянулась из fuel.json сама`);
   console.log('Курс на Главной и категории');
   await p.waitForFunction(() => /16,35/.test(document.querySelector('.rates-card')?.textContent || ''));
-  ok(/17,50/.test(await text('.rates-card')), 'на Главной сам подтянулся курс: официальный 16,10 + надбавка 0,25 = 16,35, евро 17,50');
+  // Евро бот тоже меняет, поэтому берём текущий из rates.json: официальный + надбавка 0,25
+  const EUR = ((JSON.parse(fs.readFileSync(path.join(root, 'rates.json'), 'utf8')).EUR + 25) / 100).toFixed(2).replace('.', ',');
+  ok(new RegExp(EUR).test(await text('.rates-card')), `на Главной сам подтянулся курс: официальный 16,10 + надбавка 0,25 = 16,35, евро ${EUR}`);
   ok((await store()).settings.v2 === true, 'настройки переведены на новый набор (v2)');
   await p.click('[data-tab=budget]');
   const names = await p.$$eval('.cat-row .cr-name', (els) => els.map((e) => e.textContent.replace('обязательно', '').trim()));
@@ -136,7 +140,7 @@ const ok = (cond, msg) => { if (!cond) { failed++; console.log('  ✗ ПРОВА
   await p.waitForTimeout(300);
   await p.click('[data-tab=home]');
   const strip = (await text('.rates-card')).replace(/\u00A0/g, ' ');
-  ok(/17,80/.test(strip) && /25,90/.test(strip) && /16,35/.test(strip), 'автоматический курс выключен: свой 16,35 и 17,80, а бензин сам 25,90 (не вписанные 21,50): ' + strip.replace(/\s+/g, ' '));
+  ok(/17,80/.test(strip) && new RegExp(FUEL).test(strip) && /16,35/.test(strip), 'автоматический курс выключен: свой 16,35 и 17,80, а бензин сам ' + FUEL + ' (не вписанные 21,50): ' + strip.replace(/\s+/g, ' '));
   await p.click('#add-btn');
   ok((await p.$$eval('#amt-cur option', (o) => o.map((x) => x.value))).join() === 'PRB,USD,EUR', 'в списке валют появился евро');
   await p.click('#cancel-btn');

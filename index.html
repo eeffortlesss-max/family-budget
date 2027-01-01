@@ -46,6 +46,12 @@
         <label><input type="radio" name="type" value="income"><span><em><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></em>Доход</span></label>
         <label><input type="radio" name="type" value="saving"><span><em><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><path d="M16 11h.01"/></svg></em>Накопление</span></label>
       </div>
+      <!-- Вставка СМС от банка: заполняет сумму, тип и комментарий (только для новой записи) -->
+      <div id="sms-box" class="sms-box">
+        <button type="button" id="sms-btn" class="secondary">Вставить СМС от банка</button>
+        <textarea id="sms-text" rows="3" hidden aria-label="Текст СМС от банка" placeholder="Вставьте сюда текст СМС"></textarea>
+        <small id="sms-hint" class="muted" hidden></small>
+      </div>
       <label class="field">Сумма
         <span class="amt-row"><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0,00"><select id="amt-cur" aria-label="Валюта суммы" hidden></select></span>
         <small id="amount-eq" class="muted" hidden></small>
