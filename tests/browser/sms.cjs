@@ -71,6 +71,18 @@ const ok = (c, m) => { if (!c) { failed++; console.log('  ✗ ПРОВАЛ:', m)
   await p.click('#cancel-btn'); await open();
   ok((await p.inputValue('#amount')) === '' && !(await p.locator('#sms-text').isVisible()), 'новая запись снова пустая');
 
+  console.log('Ссылка из «Команд»: ?sms=…');
+  const link = 'http://localhost:8151/?sms=' + encodeURIComponent('Покупка по карте **1234 на сумму 23,80 RUB Баланс 2 846,56 RUB');
+  await p.goto(link); await p.waitForSelector('#add-dialog[open]');
+  await p.waitForFunction(() => document.getElementById('amount').value !== '');
+  ok((await p.inputValue('#amount')) === '23,8', 'по ссылке окно открылось с суммой 23,80');
+  ok(!p.url().includes('sms='), 'текст СМС убран из адреса');
+  ok((await store()).entries.length === 2, 'само ничего не сохранилось (ждёт вашего «Сохранить»)');
+  await p.click('#cancel-btn');
+  await p.goto('http://localhost:8151/?sms=' + encodeURIComponent('Ваш код 1234')); await p.waitForSelector('#add-dialog[open]');
+  ok(/не понял/i.test(await p.innerText('#sms-hint')) && (await p.inputValue('#amount')) === '', 'непонятный текст: окно пустое, подсказка «не понял»');
+  await p.click('#cancel-btn');
+
   console.log('Экран 320px без полос прокрутки');
   await p.setViewportSize({ width: 320, height: 640 });
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= 320 && document.getElementById('add-dialog').scrollWidth <= document.getElementById('add-dialog').clientWidth), 'нет горизонтальной прокрутки');

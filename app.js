@@ -922,6 +922,12 @@ export async function start(store) {
 
   store.subscribe(reload); // любое изменение данных — перерисовать экран
   await reload();
+  // Ссылка из «Команд» iPhone: ...?sms=текст СМС. Открываем «Новую запись» уже заполненной (сохраняете вы сами, само ничего не пишется).
+  const smsParam = new URLSearchParams(location.search).get('sms');
+  if (smsParam) {
+    history.replaceState(null, '', location.pathname); // убираем текст из адреса, чтобы при обновлении страницы он не открылся снова
+    if (state.settings.currency) { openAdd(); applySms(smsParam); }
+  }
   // Курс и бензин перечитываем раз в час и когда приложение снова открыли (если прошло больше часа)
   let autoAt = Date.now();
   const autoTick = () => { autoAt = Date.now(); loadAuto(); };
