@@ -71,6 +71,14 @@ const ok = (c, m) => { if (!c) { failed++; console.log('  ✗ ПРОВАЛ:', m)
   await p.click('#cancel-btn'); await open();
   ok((await p.inputValue('#amount')) === '' && !(await p.locator('#sms-text').isVisible()), 'новая запись снова пустая');
 
+  console.log('Исходящий перевод');
+  await clip('Перевод на сумму 1,00 RUB по карте **1234 Баланс 2 014,08 RUB');
+  await open(); await p.click('#sms-btn');
+  await p.waitForFunction(() => document.getElementById('amount').value !== '');
+  ok((await p.inputValue('#amount')) === '1' && (await p.inputValue('#note')) === 'Перевод' && await p.locator('input[name=type][value=expense]').isChecked(), 'перевод с карты: трата 1, комментарий «Перевод»');
+  ok(/не трата/.test(await p.innerText('#sms-hint')), 'подсказка про перевод себе');
+  await p.click('#cancel-btn');
+
   console.log('Ссылка из «Команд»: ?sms=…');
   const link = 'http://localhost:8151/?sms=' + encodeURIComponent('Покупка по карте **1234 на сумму 23,80 RUB Баланс 2 846,56 RUB');
   await p.goto(link); await p.waitForSelector('#add-dialog[open]');

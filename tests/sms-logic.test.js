@@ -39,3 +39,9 @@ test('несколько СМС подряд разбираются по оче�
   const list = parseSmsAll(t);
   assert.deepEqual(list.map((x) => [x.kind, x.amount]), [['expense', 1200], ['expense', 1060], ['income', 15000], ['income', 15000]]);
 });
+
+test('исходящий перевод: «Перевод на сумму …» — это трата-перевод, а не доход', () => {
+  assert.deepEqual(parseSms('Перевод на сумму 1,00 RUB по карте **1234 Баланс 2 014,08 RUB'), { kind: 'transfer', amount: 100, cur: 'RUB', from: '' });
+  const list = parseSmsAll('Перевод на сумму 1,00 RUB по карте **1234 Баланс 2 014,08 RUB Перевод на карту *1234 от Иван И. зачислен, 1,00 RUB');
+  assert.deepEqual(list.map((x) => [x.kind, x.amount]), [['transfer', 100], ['income', 100]]);
+});

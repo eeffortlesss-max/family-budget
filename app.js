@@ -806,13 +806,13 @@ export async function start(store) {
       if ([...curEl.options].some((o) => o.value === smsCur)) curEl.value = smsCur; else warn = ` В СМС валюта ${smsCur}, а курса для неё нет: проверьте сумму.`;
     } else curEl.value = base;
     amountEl.value = toInput(s.amount); errEl.hidden = true; showEquivalent();
-    document.getElementById('note').value = s.kind === 'cash' ? 'Снятие наличных' : s.kind === 'income' ? (s.from ? `от ${s.from}` : 'Пополнение карты') : '';
+    document.getElementById('note').value = s.kind === 'cash' ? 'Снятие наличных' : s.kind === 'transfer' ? 'Перевод' : s.kind === 'income' ? (s.from ? `от ${s.from}` : 'Пополнение карты') : '';
     if (s.kind === 'cash' && [...document.getElementById('category').options].some((o) => o.value === 'другое')) document.getElementById('category').value = 'другое';
     // Банк иногда присылает два СМС на одно пополнение (перевод + «пополнение счёта»). Предупреждаем, если такая запись уже есть.
     const day = document.getElementById('date').value;
     const dup = warn === '' && state.entries.some((e) => e.type === type && e.date === day && e.amount === s.amount);
-    const kindName = { expense: 'Трата', cash: 'Снятие наличных', income: 'Доход' }[s.kind];
-    say(`${kindName}: ${money(s.amount).replace(/&nbsp;/g, ' ')}. ${type === 'expense' ? 'Выберите категорию и сохраните.' : 'Проверьте и сохраните.'}${list.length > 1 ? ` В тексте было СМС: ${list.length}, взял первое, остальные вставьте по очереди.` : ''}${dup ? ' Похоже, такая запись за сегодня уже есть: не дубль ли?' : ''}${warn}`, dup || !!warn);
+    const kindName = { expense: 'Трата', cash: 'Снятие наличных', transfer: 'Перевод с карты', income: 'Доход' }[s.kind];
+    say(`${kindName}: ${money(s.amount).replace(/&nbsp;/g, ' ')}. ${s.kind === 'transfer' ? 'Если вы перевели деньги себе на другую карту, это не трата: не сохраняйте. Иначе выберите категорию.' : type === 'expense' ? 'Выберите категорию и сохраните.' : 'Проверьте и сохраните.'}${list.length > 1 ? ` В тексте было СМС: ${list.length}, взял первое, остальные вставьте по очереди.` : ''}${dup ? ' Похоже, такая запись за сегодня уже есть: не дубль ли?' : ''}${warn}`, dup || !!warn);
     return true;
   }
   // Кнопка: берём текст из буфера (iPhone спросит «Вставить»), если не вышло — показываем поле, куда можно вставить вручную
